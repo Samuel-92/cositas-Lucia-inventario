@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cositas de Lucía · Control (v21.4 Llamadas)</title>
+<title>Cositas de Lucía · Control (v21.5 Llamadas Pro)</title>
 <meta name="claude:search" content="Control app for a small cookie business: stock by flavor, sales with promo packs, reservations, debts, expenses, payment QR sharing and a two-person chat with voice notes and emojis. Mobile layout with bottom tabs in pink and cream, with a dark mode. Similar to a simple inventory and point-of-sale tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -776,7 +776,7 @@ function saveLocal(skipCloud){
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var APP_VERSION="21.4";
+var APP_VERSION="21.5";
 var TITLE_BASE=document.title;
 var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxSeen:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
@@ -1046,10 +1046,18 @@ function getMedia(video){
   return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:video?{facingMode:"user",width:{ideal:640},height:{ideal:480}}:false});
 }
 function ringOnce(){
-  var c=ac();if(!c||c.state!=="running")return;
-  var t=c.currentTime+0.02;
-  sTone(c,"sine",440,null,t,0.4,0.2);sTone(c,"sine",480,null,t,0.4,0.2);
-  sTone(c,"sine",440,null,t+0.55,0.4,0.2);sTone(c,"sine",480,null,t+0.55,0.4,0.2);
+  var c=ac();if(!c)return;
+  var play=function(){
+    if(c.state!=="running"||CALL.state!=="incoming")return;
+    var t=c.currentTime+0.02;
+    for(var k=0;k<3;k++){
+      var st=t+k*0.42;
+      sTone(c,"triangle",660,880,st,0.16,0.48);
+      sTone(c,"sine",880,1046,st+0.12,0.18,0.42);
+    }
+  };
+  if(c.state==="suspended"&&typeof c.resume==="function"){c.resume().then(play).catch(function(){});}
+  else{play();}
 }
 function startRing(){
   stopRing();ringOnce();
@@ -1094,23 +1102,23 @@ function setCallStatus(t){if(CALL.ui)CALL.ui.status.textContent=t;}
 function setCallCtrls(kind){
   if(!CALL.ui)return;var c=CALL.ui.ctrls;c.replaceChildren();
   if(kind==="incoming"){
-    c.appendChild(el("button",{type:"button",class:"call-btn red","aria-label":"Rechazar",text:"✕",onclick:function(){endCall({notify:true,state:"rejected",msg:"Llamada rechazada."});}}));
+    c.appendChild(el("button",{type:"button",class:"call-btn red","aria-label":"Rechazar",html:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',onclick:function(){endCall({notify:true,state:"rejected",msg:"Llamada rechazada."});}}));
     c.appendChild(el("button",{type:"button",class:"call-btn green","aria-label":"Aceptar",html:CALL.video?'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>':'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',onclick:function(){acceptCall();}}));
     return;
   }
-  var mic=el("button",{type:"button",class:"call-btn","aria-label":"Silenciar micrófono",text:"🎤",onclick:function(){
+  var mic=el("button",{type:"button",class:"call-btn","aria-label":"Silenciar micrófono",html:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>',onclick:function(){
     var tr=CALL.local&&CALL.local.getAudioTracks()[0];if(!tr)return;tr.enabled=!tr.enabled;
-    mic.className="call-btn"+(tr.enabled?"":" off");mic.textContent=tr.enabled?"🎤":"🔇";
+    mic.className="call-btn"+(tr.enabled?"":" off");mic.innerHTML=tr.enabled?'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>':'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="22"/></svg>';
   }});
   c.appendChild(mic);
   if(CALL.video){
-    var cam=el("button",{type:"button",class:"call-btn","aria-label":"Apagar cámara",text:"📷",onclick:function(){
+    var cam=el("button",{type:"button",class:"call-btn","aria-label":"Apagar cámara",html:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>',onclick:function(){
       var tr=CALL.local&&CALL.local.getVideoTracks()[0];if(!tr)return;tr.enabled=!tr.enabled;
-      cam.className="call-btn"+(tr.enabled?"":" off");cam.textContent=tr.enabled?"📷":"🚫";
+      cam.className="call-btn"+(tr.enabled?"":" off");cam.innerHTML=tr.enabled?'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>':'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M10.66 5H14a2 2 0 0 1 2 2v2.34l1 1L23 7v10"/><path d="M16 16a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>';
     }});
     c.appendChild(cam);
   }
-  c.appendChild(el("button",{type:"button",class:"call-btn red","aria-label":"Colgar",text:"📵",onclick:function(){endCall({notify:true});}}));
+  c.appendChild(el("button",{type:"button",class:"call-btn red","aria-label":"Colgar",html:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>',onclick:function(){endCall({notify:true});}}));
 }
 function attachLocal(){
   if(CALL.ui&&CALL.local&&CALL.video){CALL.ui.local.srcObject=CALL.local;}
@@ -1280,12 +1288,15 @@ function onCallDoc(snap){
     buildCallUI(CALL.peer,CALL.video,true);
     setCallStatus(CALL.video?"Videollamada entrante…":"Llamada entrante…");
     startRing();
-    sendSystemNotif(
-      (CALL.video?"🎥 Videollamada entrante":"📞 Llamada entrante"),
-      CALL.peer+" te está llamando en Cositas de Lucía",
-      "call-incoming",
-      function(){if(CALL.ui)CALL.ui.root.scrollIntoView();}
-    );
+    if("Notification" in window && Notification.permission==="granted"){
+      try{
+        var cn=new Notification(
+          (CALL.video?"🎥 Videollamada entrante":"📞 Llamada entrante"),
+          {body:CALL.peer+" te está llamando en Cositas de Lucía",tag:"call-incoming",renotify:true,requireInteraction:true,vibrate:[600,250,600,250,600]}
+        );
+        cn.onclick=function(){try{window.focus();}catch(e){}if(CALL.ui)CALL.ui.root.scrollIntoView();cn.close();};
+      }catch(e){}
+    }
     CALL.timer=setTimeout(function(){if(CALL.state==="incoming")endCall({notify:false,msg:"Llamada perdida de "+CALL.peer+"."});},50000);
   }
 }
@@ -1820,7 +1831,7 @@ function viewChat(){
     if(m.fx){
       var fd=FX[m.fx]||{ico:"✨",me:"Enviaste un efecto",other:"te envió un efecto"};
       bodyKids.push(el("div",{text:fd.ico+" "+(me?fd.me:(m.sender||"")+" "+fd.other)}));
-      bodyKids.push(el("button",{type:"button",class:"btn soft sm",style:"margin-top:5px;min-height:28px;padding:3px 9px",text:"↻ Repetir",onclick:function(){playFx(m.fx);}}));
+      bodyKids.push(el("button",{type:"button",class:"btn soft sm",style:"margin-top:5px;min-height:28px;padding:3px 9px",text:"↻ Repetir",onclick:function(){sendFx(m.fx);}}));
     }
     if(m.text && !m.audio)bodyKids.push(el("div",{text:m.text}));
     if(m.audio)bodyKids.push(createCompactAudioPill(m.audio,m.id));
@@ -2803,7 +2814,7 @@ loadFbCfg();
 if(S.settings.theme==="dark")document.documentElement.setAttribute("data-theme","dark");
 render();
 if(fbCfg.enabled && fbCfg.apiKey && fbCfg.projectId)connectFirebase(true).catch(function(){if(!IS_WEB)banner(NO_WEB_MSG);});
-window.addEventListener("visibilitychange",function(){if(document.hidden)saveLocal(true);else if(activeTab==="chat")render();else updateChatBadge();});
+window.addEventListener("visibilitychange",function(){if(document.hidden){saveLocal(true);}else{if(CALL.state==="incoming")startRing();if(activeTab==="chat")render();else updateChatBadge();}});
 })();
 </script>
 </body>
