@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cositas de Lucía · Control (v17)</title>
+<title>Cositas de Lucía · Control (v19)</title>
 <meta name="claude:search" content="Control app for a small cookie business: stock by flavor, sales with promo packs, reservations, debts, expenses, payment QR sharing and a two-person chat with voice notes and emojis. Mobile layout with bottom tabs in pink and cream, with a dark mode. Similar to a simple inventory and point-of-sale tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,13 +45,15 @@ header.top .hdr-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .sync-pill{font-size:11px;font-weight:700;padding:4px 9px;border-radius:99px;background:var(--caramel-soft);color:var(--caramel);border:1px solid var(--line);cursor:pointer;white-space:nowrap}
 .sync-pill.online{background:var(--good-soft);color:var(--good)}
 .sync-pill.err{background:var(--bad-soft);color:var(--bad)}
-#banner{margin:8px 14px 0;padding:9px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:500}
+#banner{position:fixed;top:calc(10px + env(safe-area-inset-top));left:14px;right:14px;max-width:612px;margin:0 auto;z-index:50;padding:10px 14px;border-radius:12px;background:var(--ink);color:var(--bg);box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:13px;font-weight:600;cursor:pointer}
 main{flex:1;overflow-y:auto;padding:12px 14px 28px;-webkit-overflow-scrolling:touch}
 nav.tabs{display:flex;overflow-x:auto;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);scrollbar-width:none}
 nav.tabs::-webkit-scrollbar{display:none}
 nav.tabs button{flex:1 0 auto;min-width:74px;background:none;border:0;padding:10px 8px;font-size:12px;font-weight:500;color:var(--muted);border-top:3px solid transparent;cursor:pointer;white-space:nowrap;display:inline-flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button[aria-selected="true"]{color:var(--accent);border-top-color:var(--accent);font-weight:700}
-nav.tabs .t-ico{font-size:16px;line-height:1}
+nav.tabs .t-ico{font-size:16px;line-height:1;position:relative}
+.t-badge{position:absolute;top:-7px;right:-13px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--bad);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.t-badge[hidden]{display:none}
 
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;min-width:0}
@@ -250,6 +252,37 @@ details.acc .acc-body{padding:0 14px 12px;border-top:1px solid var(--line)}
 .hdr-badge{width:34px;height:34px;border-radius:11px;background:var(--accent-soft);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
 .emoji-bar{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;max-height:164px;overflow-y:auto;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
 .emoji-bar[hidden]{display:none}
+.fx-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.fx-bar[hidden]{display:none}
+/* Llamadas */
+#callUI{position:fixed;inset:0;z-index:80;background:#0f0a08;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#callUI .call-top{text-align:center;padding:18px 14px 6px;z-index:2}
+#callUI .call-name{font-family:var(--display);font-size:22px}
+#callUI .call-status{font-size:14px;opacity:.85;margin-top:2px}
+#callUI .call-sec{font-size:12px;opacity:.75;margin-top:6px;line-height:1.35}
+#callUI .call-stage{flex:1;position:relative;min-height:0}
+#callUI video.remote{width:100%;height:100%;object-fit:cover;background:#000}
+#callUI video.remote.audio{position:absolute;width:1px;height:1px;opacity:0}
+#callUI .call-avatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#callUI .call-avatar span{width:120px;height:120px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-family:var(--display);font-size:52px;display:flex;align-items:center;justify-content:center}
+#callUI video.pip{position:absolute;right:12px;bottom:12px;width:96px;height:128px;object-fit:cover;border-radius:12px;border:2px solid rgba(255,255,255,.6);background:#222;transform:scaleX(-1)}
+#callUI .call-ctrls{display:flex;justify-content:center;gap:18px;padding:16px 14px 22px;z-index:2}
+#callUI .call-btn{width:64px;height:64px;border-radius:99px;border:0;font-size:26px;cursor:pointer;background:rgba(255,255,255,.18);color:#fff;display:inline-flex;align-items:center;justify-content:center}
+#callUI .call-btn.off{background:#fff;color:#111}
+#callUI .call-btn.red{background:#E5484D}
+#callUI .call-btn.green{background:#2BB673}
+/* Efectos del chat */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
+@keyframes fxShake{0%,100%{transform:translate(0,0)}10%{transform:translate(-12px,4px) rotate(-.6deg)}20%{transform:translate(12px,-4px) rotate(.6deg)}30%{transform:translate(-10px,-6px)}40%{transform:translate(10px,6px)}50%{transform:translate(-8px,2px) rotate(-.4deg)}60%{transform:translate(8px,-2px) rotate(.4deg)}70%{transform:translate(-6px,4px)}80%{transform:translate(6px,-4px)}90%{transform:translate(-3px,2px)}}
+#app.fx-shake{animation:fxShake .9s linear 1}
+@keyframes fxFall{from{transform:translateY(-12vh)}to{transform:translateY(112vh)}}
+@keyframes fxConf{from{transform:translateY(-10vh) rotate(0deg)}to{transform:translateY(112vh) rotate(720deg)}}
+@keyframes fxRise{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-105vh) scale(1.2);opacity:0}}
+@keyframes fxFade{0%{opacity:0}15%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@keyframes fxPop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}30%{transform:translate(-50%,-50%) scale(1.2);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+@keyframes fxThrow{0%{transform:translate(-45vw,45vh) scale(.4) rotate(0deg);opacity:1}100%{transform:translate(-50%,-50%) scale(2.4) rotate(540deg);opacity:1}}
+@keyframes fxSplat{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}12%{opacity:.95}70%{opacity:.9}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+@keyframes fxDrip{0%{transform:scaleY(0);opacity:1}60%{transform:scaleY(1);opacity:.95}100%{transform:scaleY(1) translateY(30px);opacity:0}}
 .emoji-btn{background:none;border:0;border-radius:8px;padding:4px 0;font-size:18px;line-height:1.2;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .emoji-btn:hover,.emoji-btn:focus-visible{background:var(--accent-soft)}
 .emoji-toggle{flex-shrink:0;min-width:44px;font-size:18px;padding:4px 10px}
@@ -302,10 +335,12 @@ details.acc .acc-body{padding:0 14px 12px;border-top:1px solid var(--line)}
     <button type="button" role="tab" data-tab="deudas" aria-selected="false"><span class="t-ico" aria-hidden="true">💳</span><span>Deudas</span></button>
     <button type="button" role="tab" data-tab="clientes" aria-selected="false"><span class="t-ico" aria-hidden="true">💌</span><span>Clientes</span></button>
     <button type="button" role="tab" data-tab="qr" aria-selected="false"><span class="t-ico" aria-hidden="true">📱</span><span>Pagos / QR</span></button>
-    <button type="button" role="tab" data-tab="chat" aria-selected="false"><span class="t-ico" aria-hidden="true">💬</span><span>Chat</span></button>
+    <button type="button" role="tab" data-tab="chat" aria-selected="false"><span class="t-ico" aria-hidden="true">💬<span class="t-badge" id="chatBadge" hidden>0</span></span><span>Chat</span></button>
     <button type="button" role="tab" data-tab="gastos" aria-selected="false"><span class="t-ico" aria-hidden="true">🧾</span><span>Gastos</span></button>
+    <button type="button" role="tab" data-tab="bitacora" aria-selected="false"><span class="t-ico" aria-hidden="true">📝</span><span>Bitácora</span></button>
   </nav>
 </div>
+<div id="fx" aria-hidden="true"></div>
 <div id="scrim" role="dialog" aria-modal="true" aria-label="Formulario"><div id="sheet"></div></div>
 
 <script>
@@ -456,6 +491,8 @@ function authMsg(err){
 }
 function stopFirestore(){
   if(fbState.unsub){try{fbState.unsub();}catch(e){}fbState.unsub=null;}
+  stopCallListener();
+  if(CALL.state!=="idle")endCall({notify:false,msg:"Se cerró la sesión: llamada terminada."});
   fbState.db=null;
 }
 function startFirestore(app,autoPull){
@@ -465,11 +502,17 @@ function startFirestore(app,autoPull){
   fbState.status="online";
   fbState.msg="Conectado como "+((fbState.user&&fbState.user.email)||"usuario")+" · Sala: "+fbCfg.roomCode;
   updateSyncPill();
+  startCallListener();
   var docRef=fbState.db.collection("salas").doc((fbCfg.roomCode||"cositas-lucia-2026").trim());
   fbState.unsub=docRef.onSnapshot(function(snap){
     if(autoPull && snap.exists && !(snap.metadata&&snap.metadata.hasPendingWrites)){
       var data=snap.data();
-      if(data && data.payload)applyCloudPayload(data.payload);
+      if(data && data.payload){
+        if(data.by&&fbState.user&&data.by!==fbState.user.email&&(data.updatedAt||0)>(DEV.lastRemoteAt||0)){
+          DEV.lastRemoteAt=data.updatedAt;saveDev();logEvent("Cambios recibidos de "+data.by);
+        }
+        applyCloudPayload(data.payload);
+      }
     }
     fbState.status="online";fbState.msg="Online · "+((fbState.user&&fbState.user.email)||"")+" · Sala: "+fbCfg.roomCode;updateSyncPill();
   },function(err){
@@ -640,8 +683,10 @@ function reconcileInventory(autoAdjust){
   });
   return adjusted;
 }
+function okArr(a){return Array.isArray(a)&&a.every(function(o){return o&&typeof o==="object"&&!Array.isArray(o);});}
 function applyCloudPayload(payload){
   if(!payload||typeof payload!=="object")return;
+  ['products','moves','expenses','promos','reserves','reservations','clients','chat'].forEach(function(k){if(k in payload&&!okArr(payload[k]))delete payload[k];});
   if(Array.isArray(payload.products))S.products=payload.products;
   if(Array.isArray(payload.moves))S.moves=payload.moves.map(normalizeMove);
   if(Array.isArray(payload.expenses))S.expenses=payload.expenses;
@@ -653,7 +698,7 @@ function applyCloudPayload(payload){
   if(payload.qr)S.qr=Object.assign({},S.qr,payload.qr);
   if(payload.settings && !Array.isArray(payload.settings))S.settings=Object.assign({},S.settings,payload.settings);
   var fixed=reconcileInventory(true);
-  saveLocal(true);render();
+  saveLocal(true);checkIncomingFx();render();
   if(fixed.length){
     banner("Copia restaurada: se ajustó el stock faltante para evitar negativos en "+fixed.join(", ")+".");
   }
@@ -711,18 +756,401 @@ function saveLocal(skipCloud){
   }catch(e){banner("Almacenamiento lleno: reduce el tamaño de imágenes o exporta un respaldo JSON.");}
   if(!skipCloud && fbCfg.enabled && fbState.status==="online" && fbState.db && fbState.user){
     var docRef=fbState.db.collection("salas").doc((fbCfg.roomCode||"cositas-lucia-2026").trim());
-    docRef.set({payload:JSON.parse(JSON.stringify(S)),updatedAt:Date.now()},{merge:true}).catch(function(){});
+    var size=0;try{size=JSON.stringify(S).length;}catch(e){}
+    if(size>900000){
+      if(!saveLocal.warned){saveLocal.warned=true;banner("Los datos son muy grandes para la nube (límite ~1 MB). Borra chats con audio o imágenes y exporta un JSON.");}
+    }else{
+      saveLocal.warned=false;
+      docRef.set({payload:JSON.parse(JSON.stringify(S)),updatedAt:Date.now(),by:(fbState.user&&fbState.user.email)||""},{merge:true}).catch(function(){});
+    }
   }
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var DEV={name:"",chatClearedAt:0,pwHash:"",pwSalt:""};
+var APP_VERSION="19";
+var TITLE_BASE=document.title;
+var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
   try{var r=JSON.parse(localStorage.getItem(KEY_DEV)||"null");if(r&&typeof r==="object")Object.assign(DEV,r);}catch(e){}
   if(!DEV.name)DEV.name=(S.settings&&S.settings.myName)||"Lucía";
+  if(!DEV.id)DEV.id=uid();
+  if(DEV.chatSeenAt==null)DEV.chatSeenAt=Date.now();
+  if(DEV.fxSeenAt==null)DEV.fxSeenAt=Date.now();
+  saveDev();
 }
 function saveDev(){try{localStorage.setItem(KEY_DEV,JSON.stringify(DEV));}catch(e){}}
 function myName(){return DEV.name||"Lucía";}
+function isMine(m){return m.dev?m.dev===DEV.id:m.sender===myName();}
+function unreadCount(){
+  return S.chat.filter(function(m){return !isMine(m)&&(m.at||0)>(DEV.chatSeenAt||0)&&(m.at||0)>(DEV.chatClearedAt||0);}).length;
+}
+function markChatSeen(){
+  var mx=0;S.chat.forEach(function(m){if((m.at||0)>mx)mx=m.at;});
+  if(mx>(DEV.chatSeenAt||0)){DEV.chatSeenAt=mx;saveDev();}
+}
+function updateChatBadge(){
+  var n=DEV.id?unreadCount():0,b=document.getElementById("chatBadge");
+  if(b){b.hidden=n<=0;b.textContent=n>9?"9+":String(n);}
+  document.title=(n>0?"("+n+") ":"")+TITLE_BASE;
+}
+
+/* ---------- Efectos de chat con sonido (estilo Messenger) ---------- */
+var FX={
+  agua:{ico:"💦",label:"Agua",me:"Lanzaste agua",other:"te lanzó agua"},
+  zumbido:{ico:"📳",label:"Zumbido",me:"Enviaste un zumbido",other:"te envió un zumbido"},
+  corazones:{ico:"💖",label:"Corazones",me:"Enviaste corazones",other:"te envió corazones"},
+  confeti:{ico:"🎉",label:"Confeti",me:"Lanzaste confeti",other:"lanzó confeti"},
+  tomate:{ico:"🍅",label:"Tomatazo",me:"Lanzaste un tomate",other:"te lanzó un tomate"}
+};
+var audioCtx=null;
+function ac(){
+  try{
+    if(!audioCtx){var C=window.AudioContext||window.webkitAudioContext;if(!C)return null;audioCtx=new C();}
+    if(audioCtx.state==="suspended")audioCtx.resume();
+    return audioCtx;
+  }catch(e){return null;}
+}
+document.addEventListener("pointerdown",function(){ac();},{once:true});
+function rnd(a,b){return a+Math.random()*(b-a);}
+function fxAdd(cssText,text,ms){
+  var L=document.getElementById("fx"),d=document.createElement("div");
+  d.style.cssText=cssText;if(text)d.textContent=text;L.appendChild(d);
+  setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d);},ms);
+  return d;
+}
+function sTone(c,type,f0,f1,t0,dur,vol){
+  var o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.setValueAtTime(f0,t0);
+  if(f1)o.frequency.exponentialRampToValueAtTime(f1,t0+dur);
+  g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g);g.connect(c.destination);o.start(t0);o.stop(t0+dur+0.05);
+}
+function sNoise(c,t0,dur,vol,ftype,f0,f1){
+  var n=Math.floor(c.sampleRate*dur),buf=c.createBuffer(1,n,c.sampleRate),d=buf.getChannelData(0);
+  for(var i=0;i<n;i++)d[i]=Math.random()*2-1;
+  var s=c.createBufferSource();s.buffer=buf;
+  var f=c.createBiquadFilter();f.type=ftype;f.frequency.setValueAtTime(f0,t0);if(f1)f.frequency.exponentialRampToValueAtTime(f1,t0+dur);f.Q.value=1.2;
+  var g=c.createGain();g.gain.setValueAtTime(vol,t0);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  s.connect(f);f.connect(g);g.connect(c.destination);s.start(t0);
+}
+function fxSound(id){
+  var c=ac();if(!c||c.state!=="running")return;
+  var t=c.currentTime+0.02,k;
+  if(id==="agua"){
+    sNoise(c,t,1.0,0.5,"bandpass",2600,400);
+    sTone(c,"sine",500,900,t+0.15,0.12,0.25);sTone(c,"sine",420,800,t+0.38,0.12,0.2);sTone(c,"sine",560,1000,t+0.6,0.12,0.18);
+  }else if(id==="zumbido"){
+    for(k=0;k<6;k++){sTone(c,"square",120,100,t+k*0.14,0.1,0.22);sTone(c,"square",131,108,t+k*0.14,0.1,0.12);}
+  }else if(id==="corazones"){
+    sTone(c,"sine",784,null,t,0.5,0.18);sTone(c,"sine",988,null,t+0.12,0.5,0.18);sTone(c,"sine",1319,null,t+0.24,0.6,0.18);
+  }else if(id==="confeti"){
+    sNoise(c,t,0.15,0.6,"highpass",1500);sTone(c,"sine",300,900,t,0.12,0.3);
+    for(k=0;k<8;k++)sNoise(c,t+0.2+k*0.08,0.04,0.25,"highpass",3000);
+  }else if(id==="tomate"){
+    sNoise(c,t,0.4,0.35,"bandpass",300,3000);
+    sNoise(c,t+0.43,0.5,0.8,"lowpass",1800,200);sTone(c,"sine",140,50,t+0.43,0.35,0.6);
+  }
+}
+function fxVisual(id){
+  var i,reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(id==="agua"){
+    fxAdd("position:absolute;inset:0;background:linear-gradient(rgba(70,150,230,.28),rgba(70,150,230,.10));backdrop-filter:blur(1.5px);animation:fxFade 3.4s ease both","",3500);
+    fxAdd("position:absolute;left:50%;top:42%;font-size:96px;animation:fxPop 1.4s ease-out both","💦",1500);
+    for(i=0;i<46;i++){var w=rnd(7,18);
+      fxAdd("position:absolute;top:0;left:"+rnd(0,100)+"%;width:"+w+"px;height:"+(w*1.5)+"px;border-radius:50% 50% 55% 55%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.9),rgba(120,190,255,.75));box-shadow:0 0 6px rgba(80,160,240,.5);animation:fxFall "+rnd(1.3,2.8)+"s cubic-bezier(.4,0,.8,1) "+rnd(0,1.1)+"s both","",4400);}
+  }else if(id==="zumbido"){
+    var app=document.getElementById("app");
+    if(!reduce){app.classList.remove("fx-shake");void app.offsetWidth;app.classList.add("fx-shake");setTimeout(function(){app.classList.remove("fx-shake");},950);}
+    fxAdd("position:absolute;left:50%;top:45%;font-size:90px;animation:fxPop 1s ease-out both","📳",1100);
+    if(navigator.vibrate){try{navigator.vibrate([200,80,200,80,200]);}catch(e){}}
+  }else if(id==="corazones"){
+    var hs=["💖","💕","💗","💓"];
+    for(i=0;i<18;i++)fxAdd("position:absolute;bottom:-8vh;left:"+rnd(2,92)+"%;font-size:"+rnd(22,48)+"px;animation:fxRise "+rnd(2.2,3.6)+"s ease-out "+rnd(0,1)+"s both",hs[i%hs.length],4800);
+  }else if(id==="confeti"){
+    var cols=["#E83E8C","#F5B301","#2BB673","#3B82F6","#8B5CF6","#FF6B35"];
+    fxAdd("position:absolute;left:50%;top:40%;font-size:84px;animation:fxPop 1.2s ease-out both","🎉",1300);
+    for(i=0;i<70;i++)fxAdd("position:absolute;top:0;left:"+rnd(0,100)+"%;width:"+rnd(7,12)+"px;height:"+rnd(11,18)+"px;background:"+cols[i%cols.length]+";border-radius:2px;animation:fxConf "+rnd(2,3.6)+"s linear "+rnd(0,.8)+"s both","",4600);
+  }else if(id==="tomate"){
+    fxAdd("position:absolute;left:50%;top:45%;font-size:60px;animation:fxThrow .45s ease-in both","🍅",500);
+    setTimeout(function(){
+      fxAdd("position:absolute;left:50%;top:45%;width:320px;height:320px;border-radius:46% 54% 50% 50%/55% 45% 55% 45%;background:radial-gradient(circle,#e11d2e 0%,#c1121f 55%,rgba(193,18,31,0) 72%);animation:fxSplat 3.4s ease-out both","",3500);
+      for(var j=0;j<7;j++)fxAdd("position:absolute;top:40%;left:"+rnd(22,78)+"%;width:"+rnd(9,18)+"px;height:"+rnd(90,220)+"px;background:#c1121f;border-radius:0 0 10px 10px;transform-origin:top;animation:fxDrip 3s ease-in "+rnd(0,.5)+"s both","",3600);
+    },430);
+  }
+}
+function playFx(id){
+  if(!FX[id])return;
+  try{fxVisual(id);}catch(e){}
+  try{fxSound(id);}catch(e){}
+}
+function sendFx(id){
+  S.chat.push({id:uid(),dev:DEV.id,sender:myName(),text:"",fx:id,at:Date.now()});
+  if(S.chat.length>60)S.chat=S.chat.slice(-60);
+  saveLocal();playFx(id);render();
+}
+/* Efecto recibido: solo se reproduce solo si es reciente (últimos 30 s) y no está silenciado */
+function checkIncomingFx(){
+  if(!DEV.id)return;
+  var maxAt=DEV.fxSeenAt||0,toPlay=null;
+  S.chat.forEach(function(m){
+    if(!m.fx||isMine(m)||(m.at||0)<=(DEV.fxSeenAt||0))return;
+    if((m.at||0)>maxAt)maxAt=m.at;
+    if(Date.now()-(m.at||0)<30000&&(m.at||0)>(DEV.chatClearedAt||0))toPlay=m.fx;
+  });
+  if(maxAt>(DEV.fxSeenAt||0)){DEV.fxSeenAt=maxAt;saveDev();}
+  if(toPlay&&!DEV.fxMute)playFx(toPlay);
+}
+
+/* ---------- Llamadas y videollamadas (WebRTC) ----------
+   El audio y el video van directo entre los dos celulares, siempre cifrados (DTLS-SRTP).
+   Firestore (protegido con tu inicio de sesión) solo sirve para que se encuentren. */
+var CALL={state:"idle",id:"",lastId:"",pc:null,local:null,remote:null,video:false,isCaller:false,incoming:null,
+  unsubCall:null,unsubCand:null,pending:[],timer:null,tick:null,ringIv:null,t0:0,peer:"",answerSet:false,ui:null};
+function iceServers(){
+  var s=[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}];
+  if(DEV.turnUrl){s.push({urls:DEV.turnUrl.split(",").map(function(x){return x.trim();}).filter(Boolean),username:DEV.turnUser||"",credential:DEV.turnPass||""});}
+  return s;
+}
+function callsAvailable(){return !!(fbState.user&&fbState.db&&fbState.status==="online"&&window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);}
+function callDoc(){return fbState.db.collection("salas").doc((fbCfg.roomCode||"cositas-lucia-2026").trim()).collection("llamadas").doc("actual");}
+function fmtDur(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function mediaErr(e){
+  var n=e&&e.name;
+  if(e&&e.code==="permission-denied")return "Firestore no permite llamadas todavía: actualiza las reglas (ver instrucciones).";
+  if(n==="NotAllowedError"||n==="SecurityError")return "Permiso denegado: activa el micrófono"+(CALL.video?" y la cámara":"")+" para esta página.";
+  if(n==="NotFoundError"||n==="OverconstrainedError")return "No se encontró micrófono"+(CALL.video?" o cámara":"")+" en este celular.";
+  return "No se pudo iniciar la llamada"+(e&&e.message?": "+e.message:".");
+}
+function getMedia(video){
+  return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:video?{facingMode:"user",width:{ideal:640},height:{ideal:480}}:false});
+}
+function ringOnce(){
+  var c=ac();if(!c||c.state!=="running")return;
+  var t=c.currentTime+0.02;
+  sTone(c,"sine",440,null,t,0.4,0.2);sTone(c,"sine",480,null,t,0.4,0.2);
+  sTone(c,"sine",440,null,t+0.55,0.4,0.2);sTone(c,"sine",480,null,t+0.55,0.4,0.2);
+}
+function startRing(){
+  stopRing();ringOnce();
+  if(navigator.vibrate){try{navigator.vibrate([500,250,500]);}catch(e){}}
+  CALL.ringIv=setInterval(function(){ringOnce();if(navigator.vibrate){try{navigator.vibrate([500,250,500]);}catch(e){}}},2600);
+}
+function stopRing(){if(CALL.ringIv){clearInterval(CALL.ringIv);CALL.ringIv=null;}if(navigator.vibrate){try{navigator.vibrate(0);}catch(e){}}}
+
+function buildCallUI(name,video,incoming){
+  var old=document.getElementById("callUI");if(old&&old.parentNode)old.parentNode.removeChild(old);
+  var ui=el("div",{id:"callUI",role:"dialog","aria-modal":"true","aria-label":"Llamada"});
+  var status=el("div",{class:"call-status",text:""}),sec=el("div",{class:"call-sec",text:"🔒 Llamada cifrada de extremo a extremo"});
+  var remote=el("video",{class:"remote"+(video?"":" audio"),autoplay:"autoplay",playsinline:"playsinline"});
+  var local=el("video",{class:"pip",autoplay:"autoplay",playsinline:"playsinline",muted:"muted"});local.muted=true;
+  var stage=el("div",{class:"call-stage"},[remote]);
+  if(!video)stage.appendChild(el("div",{class:"call-avatar"},[el("span",{text:(name||"?").trim().charAt(0).toUpperCase()||"?"})]));
+  else stage.appendChild(local);
+  var ctrls=el("div",{class:"call-ctrls"});
+  ui.appendChild(el("div",{class:"call-top"},[el("div",{class:"call-name",text:name||"Llamada"}),status,sec]));
+  ui.appendChild(stage);ui.appendChild(ctrls);
+  document.body.appendChild(ui);
+  CALL.ui={root:ui,status:status,sec:sec,remote:remote,local:local,ctrls:ctrls,mic:null,cam:null};
+  setCallCtrls(incoming?"incoming":"active");
+}
+function setCallStatus(t){if(CALL.ui)CALL.ui.status.textContent=t;}
+function setCallCtrls(kind){
+  if(!CALL.ui)return;var c=CALL.ui.ctrls;c.replaceChildren();
+  if(kind==="incoming"){
+    c.appendChild(el("button",{type:"button",class:"call-btn red","aria-label":"Rechazar",text:"✕",onclick:function(){endCall({notify:true,state:"rejected",msg:"Llamada rechazada."});}}));
+    c.appendChild(el("button",{type:"button",class:"call-btn green","aria-label":"Aceptar",text:CALL.video?"🎥":"📞",onclick:function(){acceptCall();}}));
+    return;
+  }
+  var mic=el("button",{type:"button",class:"call-btn","aria-label":"Silenciar micrófono",text:"🎤",onclick:function(){
+    var tr=CALL.local&&CALL.local.getAudioTracks()[0];if(!tr)return;tr.enabled=!tr.enabled;
+    mic.className="call-btn"+(tr.enabled?"":" off");mic.textContent=tr.enabled?"🎤":"🔇";
+  }});
+  c.appendChild(mic);
+  if(CALL.video){
+    var cam=el("button",{type:"button",class:"call-btn","aria-label":"Apagar cámara",text:"📷",onclick:function(){
+      var tr=CALL.local&&CALL.local.getVideoTracks()[0];if(!tr)return;tr.enabled=!tr.enabled;
+      cam.className="call-btn"+(tr.enabled?"":" off");cam.textContent=tr.enabled?"📷":"🚫";
+    }});
+    c.appendChild(cam);
+  }
+  c.appendChild(el("button",{type:"button",class:"call-btn red","aria-label":"Colgar",text:"📵",onclick:function(){endCall({notify:true});}}));
+}
+function attachLocal(){
+  if(CALL.ui&&CALL.local&&CALL.video){CALL.ui.local.srcObject=CALL.local;}
+}
+function makePc(){
+  var pc=new RTCPeerConnection({iceServers:iceServers()});
+  CALL.pc=pc;CALL.remote=new MediaStream();
+  pc.onicecandidate=function(ev){
+    if(ev.candidate&&CALL.id&&fbState.db){
+      callDoc().collection("candidatos").add({callId:CALL.id,from:DEV.id,c:ev.candidate.toJSON(),at:Date.now()}).catch(function(){});
+    }
+  };
+  pc.ontrack=function(ev){
+    CALL.remote.addTrack(ev.track);
+    if(CALL.ui){CALL.ui.remote.srcObject=CALL.remote;var p=CALL.ui.remote.play&&CALL.ui.remote.play();if(p&&p.catch)p.catch(function(){});}
+  };
+  pc.onconnectionstatechange=function(){
+    var s=pc.connectionState;
+    if(CALL.pc!==pc)return;
+    if(s==="connected")onCallConnected();
+    else if(s==="failed")endCall({notify:true,msg:"La llamada falló. Si pasa seguido, configura un servidor TURN en ⚙️."});
+    else if(s==="disconnected"){
+      setCallStatus("Reconectando…");
+      setTimeout(function(){if(CALL.pc===pc&&pc.connectionState==="disconnected")endCall({notify:true,msg:"Se perdió la conexión."});},8000);
+    }
+  };
+  return pc;
+}
+function flushPending(){
+  var list=CALL.pending.slice();CALL.pending=[];
+  list.forEach(function(c){CALL.pc.addIceCandidate(c).catch(function(){});});
+}
+function listenCandidates(){
+  stopCand();
+  CALL.unsubCand=callDoc().collection("candidatos").onSnapshot(function(snap){
+    snap.docChanges().forEach(function(ch){
+      if(ch.type!=="added")return;
+      var d=ch.doc.data();
+      if(!d||d.callId!==CALL.id||d.from===DEV.id||!CALL.pc)return;
+      if(CALL.pc.remoteDescription)CALL.pc.addIceCandidate(d.c).catch(function(){});else CALL.pending.push(d.c);
+    });
+  },function(){});
+}
+function stopCand(){if(CALL.unsubCand){try{CALL.unsubCand();}catch(e){}CALL.unsubCand=null;}}
+
+/* Código de seguridad: sale de las huellas digitales de ambos celulares; si coincide en los dos, nadie se interpuso. */
+function fingerprintsOf(sdp){return (String(sdp||"").match(/a=fingerprint:[^\r\n]+/gi)||[]).map(function(x){return x.trim().toLowerCase();});}
+function securityCode(pc){
+  var all=fingerprintsOf(pc.localDescription&&pc.localDescription.sdp).concat(fingerprintsOf(pc.remoteDescription&&pc.remoteDescription.sdp)).sort().join("|");
+  return hashPw(all,"call").then(function(h){
+    var n=parseInt(h.replace(/[^0-9a-f]/gi,"").slice(0,12),16),s=String(n%100000000);
+    while(s.length<8)s="0"+s;return s.slice(0,4)+" "+s.slice(4);
+  });
+}
+function routeType(pc){
+  return pc.getStats().then(function(stats){
+    var sel=null,byId={};
+    stats.forEach(function(r){byId[r.id]=r;if(r.type==="candidate-pair"&&(r.nominated||r.selected)&&r.state==="succeeded")sel=r;});
+    if(!sel)return "";
+    var lc=byId[sel.localCandidateId],rc=byId[sel.remoteCandidateId];
+    var relay=(lc&&lc.candidateType==="relay")||(rc&&rc.candidateType==="relay");
+    return relay?"vía servidor de apoyo (sigue cifrada)":"directa entre los dos celulares";
+  }).catch(function(){return "";});
+}
+function onCallConnected(){
+  if(CALL.state==="active")return;
+  CALL.state="active";CALL.t0=Date.now();
+  if(CALL.timer){clearTimeout(CALL.timer);CALL.timer=null;}
+  stopRing();
+  var pc=CALL.pc;
+  setCallStatus("En llamada · 0:00");
+  CALL.tick=setInterval(function(){setCallStatus("En llamada · "+fmtDur(Math.round((Date.now()-CALL.t0)/1000)));},1000);
+  Promise.all([securityCode(pc),routeType(pc)]).then(function(r){
+    if(CALL.pc!==pc||!CALL.ui)return;
+    CALL.ui.sec.textContent="🔒 Cifrada de extremo a extremo"+(r[1]?" · conexión "+r[1]:"")+"\nCódigo de seguridad: "+r[0]+"  (debe ser igual en los dos celulares)";
+    CALL.ui.sec.style.whiteSpace="pre-line";
+  });
+}
+
+function startCall(video){
+  if(CALL.state!=="idle"){banner("Ya hay una llamada en curso.");return;}
+  if(!callsAvailable()){banner("Para llamar necesitas la nube conectada y la sesión iniciada en los dos celulares.");return;}
+  CALL.state="calling";CALL.isCaller=true;CALL.video=!!video;CALL.id=uid();CALL.pending=[];CALL.answerSet=false;CALL.incoming=null;CALL.t0=0;CALL.peer="";
+  buildCallUI("Llamando…",CALL.video,false);setCallStatus("Pidiendo permisos…");
+  getMedia(CALL.video).then(function(stream){
+    if(CALL.state!=="calling"){stream.getTracks().forEach(function(t){t.stop();});throw {name:"Cancelled"};}
+    CALL.local=stream;attachLocal();
+    var pc=makePc();stream.getTracks().forEach(function(t){pc.addTrack(t,stream);});
+    return pc.createOffer().then(function(o){return pc.setLocalDescription(o);}).then(function(){
+      listenCandidates();
+      return callDoc().set({callId:CALL.id,state:"ringing",video:CALL.video,callerDev:DEV.id,callerName:myName(),callerEmail:(fbState.user&&fbState.user.email)||"",offer:{type:pc.localDescription.type,sdp:pc.localDescription.sdp},createdAt:Date.now()});
+    });
+  }).then(function(){
+    if(CALL.state!=="calling")return;
+    setCallStatus("Llamando…");logEvent("Llamada "+(CALL.video?"de video ":"")+"saliente");
+    CALL.timer=setTimeout(function(){if(CALL.state==="calling")endCall({notify:true,msg:"Sin respuesta."});},45000);
+  }).catch(function(e){if(e&&e.name==="Cancelled")return;endCall({notify:false,msg:mediaErr(e)});});
+}
+function acceptCall(){
+  var d=CALL.incoming;if(!d||CALL.state!=="incoming")return;
+  stopRing();CALL.state="connecting";CALL.video=!!d.video;CALL.pending=[];
+  setCallCtrls("active");setCallStatus("Conectando…");
+  if(CALL.ui&&CALL.video){CALL.ui.local.parentNode||CALL.ui.root.querySelector(".call-stage").appendChild(CALL.ui.local);}
+  getMedia(CALL.video).then(function(stream){
+    if(CALL.state!=="connecting"){stream.getTracks().forEach(function(t){t.stop();});throw {name:"Cancelled"};}
+    CALL.local=stream;attachLocal();
+    var pc=makePc();stream.getTracks().forEach(function(t){pc.addTrack(t,stream);});
+    return pc.setRemoteDescription(d.offer).then(function(){flushPending();return pc.createAnswer();})
+      .then(function(a){return pc.setLocalDescription(a);}).then(function(){
+        listenCandidates();
+        return callDoc().update({state:"active",answer:{type:pc.localDescription.type,sdp:pc.localDescription.sdp},answeredAt:Date.now()});
+      });
+  }).then(function(){logEvent("Llamada "+(CALL.video?"de video ":"")+"contestada");})
+  .catch(function(e){if(e&&e.name==="Cancelled")return;endCall({notify:true,msg:mediaErr(e)});});
+}
+function endCall(o){
+  o=o||{};
+  if(CALL.state==="idle")return;
+  var id=CALL.id,wasCaller=CALL.isCaller,dur=CALL.t0?Math.round((Date.now()-CALL.t0)/1000):0;
+  stopRing();stopCand();
+  if(CALL.timer){clearTimeout(CALL.timer);CALL.timer=null;}
+  if(CALL.tick){clearInterval(CALL.tick);CALL.tick=null;}
+  if(CALL.local){CALL.local.getTracks().forEach(function(t){try{t.stop();}catch(e){}});}
+  if(CALL.pc){try{CALL.pc.onconnectionstatechange=null;CALL.pc.onicecandidate=null;CALL.pc.close();}catch(e){}}
+  if(CALL.ui&&CALL.ui.root&&CALL.ui.root.parentNode)CALL.ui.root.parentNode.removeChild(CALL.ui.root);
+  CALL.ui=null;CALL.pc=null;CALL.local=null;CALL.remote=null;CALL.incoming=null;CALL.pending=[];CALL.state="idle";CALL.lastId=id;CALL.id="";CALL.t0=0;CALL.peer="";
+  if(o.notify&&fbState.db&&id){
+    var ref=callDoc();
+    ref.get().then(function(s){
+      if(s.exists&&s.data().callId===id&&s.data().state!=="ended"&&s.data().state!=="rejected")return ref.update({state:o.state||"ended",endedBy:DEV.id});
+    }).catch(function(){});
+  }
+  if(id&&fbState.db&&wasCaller){
+    var ref2=callDoc();
+    setTimeout(function(){ref2.collection("candidatos").get().then(function(s){s.forEach(function(d){d.ref.delete().catch(function(){});});}).catch(function(){});},1500);
+  }
+  var msg=o.msg||(dur?"Llamada finalizada · "+fmtDur(dur):"");
+  if(msg)banner(msg);
+}
+function onCallDoc(snap){
+  if(!snap||!snap.exists)return;
+  var d=snap.data();if(!d||!d.callId)return;
+  if(d.callerDev===DEV.id){
+    /* soy quien llama */
+    if(CALL.state==="idle"||d.callId!==CALL.id)return;
+    if(d.state==="active"&&d.answer&&!CALL.answerSet&&CALL.pc){
+      CALL.answerSet=true;setCallStatus("Conectando…");
+      CALL.pc.setRemoteDescription(d.answer).then(flushPending).catch(function(){endCall({notify:true,msg:"No se pudo conectar la llamada."});});
+    }else if(d.state==="rejected"){endCall({notify:false,msg:"Rechazaron la llamada."});}
+    else if(d.state==="ended"){endCall({notify:false,msg:"La otra persona colgó."});}
+    return;
+  }
+  /* recibo */
+  if(CALL.state!=="idle"&&d.callId===CALL.id){
+    if(d.state==="ended"||d.state==="rejected"){
+      var was=CALL.state,peer=CALL.peer;
+      endCall({notify:false,msg:was==="incoming"?"Llamada perdida de "+peer+".":"La otra persona colgó."});
+    }
+    return;
+  }
+  if(d.state==="ringing"&&CALL.state==="idle"&&d.callId!==CALL.lastId){
+    var age=Date.now()-(d.createdAt||0);
+    if(age>60000||age<-30000)return;
+    CALL.lastId=d.callId;CALL.state="incoming";CALL.isCaller=false;CALL.id=d.callId;CALL.incoming=d;CALL.video=!!d.video;CALL.peer=d.callerName||"Alguien";
+    buildCallUI(CALL.peer,CALL.video,true);
+    setCallStatus(CALL.video?"Videollamada entrante…":"Llamada entrante…");
+    startRing();
+    CALL.timer=setTimeout(function(){if(CALL.state==="incoming")endCall({notify:false,msg:"Llamada perdida de "+CALL.peer+"."});},50000);
+  }
+}
+function startCallListener(){
+  stopCallListener();
+  if(!fbState.db)return;
+  CALL.unsubCall=callDoc().onSnapshot(onCallDoc,function(err){if(err&&err.code==="permission-denied"&&!CALL.ruleWarned){CALL.ruleWarned=true;logEvent("Llamadas desactivadas: faltan las reglas de Firestore para llamadas.");}});
+}
+function stopCallListener(){if(CALL.unsubCall){try{CALL.unsubCall();}catch(e){}CALL.unsubCall=null;}}
+window.addEventListener("pagehide",function(){if(CALL.state!=="idle")endCall({notify:true});});
+
 function hashPw(pw,salt){
   var data=salt+"|"+pw;
   if(window.crypto&&crypto.subtle&&window.TextEncoder){
@@ -737,12 +1165,38 @@ function checkPw(pw){
   if(!DEV.pwHash)return Promise.resolve(true);
   return hashPw(pw||"",DEV.pwSalt).then(function(h){return h===DEV.pwHash;});
 }
+var AUDIO_BUDGET=450000;
+function pruneChatAudio(list){
+  var used=0;
+  for(var i=list.length-1;i>=0;i--){
+    var m=list[i];if(!m||!m.audio)continue;
+    used+=String(m.audio).length;
+    if(used>AUDIO_BUDGET){m.audio=null;m.expired=true;}
+  }
+  return list;
+}
 function mergeChat(a,b){
   var map={};
   (a||[]).concat(b||[]).forEach(function(m){if(m&&m.id&&!map[m.id])map[m.id]=m;});
-  return Object.keys(map).map(function(k){return map[k];}).sort(function(x,y){return (x.at||0)-(y.at||0);}).slice(-60);
+  return pruneChatAudio(Object.keys(map).map(function(k){return map[k];}).sort(function(x,y){return (x.at||0)-(y.at||0);}).slice(-60));
 }
-function banner(t){var b=document.getElementById("banner");if(!t){b.hidden=true;return;}b.textContent=t;b.hidden=false;}
+/* ---------- Bitácora (se guarda en este celular) ---------- */
+var KEY_LOG="cositas_lucia_log_v1";
+function loadLog(){try{var a=JSON.parse(localStorage.getItem(KEY_LOG)||"[]");return Array.isArray(a)?a:[];}catch(e){return [];}}
+function logEvent(msg){
+  if(!msg)return;
+  try{var a=loadLog();a.push({t:Date.now(),m:String(msg).slice(0,300)});if(a.length>300)a=a.slice(-300);localStorage.setItem(KEY_LOG,JSON.stringify(a));}catch(e){}
+}
+/* Aviso temporal: se oculta solo y queda registrado en la pestaña Bitácora */
+var bannerTimer=null;
+function banner(t){
+  var b=document.getElementById("banner");
+  clearTimeout(bannerTimer);
+  if(!t){b.hidden=true;return;}
+  b.textContent=t;b.hidden=false;
+  logEvent(t);
+  bannerTimer=setTimeout(function(){b.hidden=true;},t.length>90?9000:4500);
+}
 
 /* ---------- Cálculos y Descuento de Inventario ---------- */
 function byName(a,b){return (a.name||"").localeCompare(b.name||"","es");}
@@ -851,7 +1305,7 @@ var MSG_VARIANTS=[
 function viewResumen(){
   var s=stats(),t=s.t,box=el("div");
   box.appendChild(el("div",{class:"card",style:"margin-bottom:10px"},[
-    el("div",{class:"row",style:"margin-bottom:8px"},[el("h2",{style:"margin:0",text:"Consolidado de caja"}),el("span",{class:"pill ok",text:"v17 Validado"})]),
+    el("div",{class:"row",style:"margin-bottom:8px"},[el("h2",{style:"margin:0",text:"Consolidado de caja"})]),
     el("div",{class:"money",style:"margin:0"},[kpiTile("Efectivo",money(t.cash)),kpiTile("Transferencia",money(t.transfer)),kpiTile("Por cobrar",money(t.debt))])
   ]));
   box.appendChild(el("div",{class:"tiles"},[kpiTile("Disponibles",NUM.format(t.avail),"accent"),kpiTile("Vendidos",NUM.format(t.sold)),kpiTile("Producidos",NUM.format(t.prod))]));
@@ -893,7 +1347,7 @@ function viewReservas(){
       el("div",{class:"actions"},[
         el("button",{type:"button",class:"btn good sm",text:"Confirmar compra",onclick:function(){confirmReserve(r.id);}}),
         r.phone?el("a",{class:"btn soft sm",href:"https://wa.me/"+normalizePhone(r.phone)+"?text="+encodeURIComponent("¡Hola "+(r.clientName||"")+"! Te recordamos tu reserva en Cositas de Lucía: "+desc+" ("+money(saleTotal(r))+") 💖"),target:"_blank",rel:"noopener",text:"WhatsApp"}):null,
-        el("button",{type:"button",class:"btn danger sm",text:"Cancelar",onclick:function(){S.reserves=S.reserves.filter(function(x){return x.id!==r.id;});saveLocal();render();}})
+        el("button",{type:"button",class:"btn danger sm",text:"Cancelar",onclick:function(){logEvent("Reserva cancelada"+(r.clientName?" ("+r.clientName+")":""));S.reserves=S.reserves.filter(function(x){return x.id!==r.id;});saveLocal();render();}})
       ])
     ]));
   });
@@ -1215,10 +1669,16 @@ function viewChat(){
   var visibleChat=S.chat.filter(function(m){return (m.at||0)>(DEV.chatClearedAt||0);});
   if(!visibleChat.length)cb.appendChild(el("div",{class:"sub",style:"text-align:center;padding:20px 0",text:"Escribe un mensaje, usa emoticones o envía una nota de voz."}));
   visibleChat.slice(-40).forEach(function(m){
-    var me=m.sender===myName();
+    var me=isMine(m);
     var bodyKids=[];
+    if(m.fx){
+      var fd=FX[m.fx]||{ico:"✨",me:"Enviaste un efecto",other:"te envió un efecto"};
+      bodyKids.push(el("div",{text:fd.ico+" "+(me?fd.me:(m.sender||"")+" "+fd.other)}));
+      bodyKids.push(el("button",{type:"button",class:"btn soft sm",style:"margin-top:5px;min-height:28px;padding:3px 9px",text:"↻ Repetir",onclick:function(){playFx(m.fx);}}));
+    }
     if(m.text && !m.audio)bodyKids.push(el("div",{text:m.text}));
     if(m.audio)bodyKids.push(createCompactAudioPill(m.audio,m.id));
+    else if(m.expired)bodyKids.push(el("div",{class:"sub",style:"color:inherit;opacity:.8",text:"🎤 Nota de voz antigua (ya no disponible)"}));
     bodyKids.push(el("div",{class:"meta",text:(m.sender||"")+" · "+new Date(m.at||Date.now()).toLocaleTimeString("es-CO",{hour:"2-digit",minute:"2-digit"})}));
     cb.appendChild(el("div",{class:"msg "+(me?"me":"other")},bodyKids));
   });
@@ -1236,9 +1696,22 @@ function viewChat(){
   });
   var emojiToggle=el("button",{type:"button",class:"btn soft sm emoji-toggle","aria-label":"Mostrar emojis","aria-expanded":"false",text:"😊",onclick:function(){
     emojiBar.hidden=!emojiBar.hidden;
+    if(!emojiBar.hidden){fxBar.hidden=true;fxToggle.setAttribute("aria-expanded","false");}
     emojiToggle.setAttribute("aria-expanded",emojiBar.hidden?"false":"true");
     emojiToggle.setAttribute("aria-label",emojiBar.hidden?"Mostrar emojis":"Ocultar emojis");
   }});
+  var fxBar=el("div",{class:"fx-bar",hidden:"hidden"});
+  Object.keys(FX).forEach(function(k){
+    fxBar.appendChild(el("button",{type:"button",class:"btn soft sm",text:FX[k].ico+" "+FX[k].label,onclick:function(){sendFx(k);}}));
+  });
+  var fxToggle=el("button",{type:"button",class:"btn soft sm emoji-toggle","aria-label":"Mostrar efectos","aria-expanded":"false",text:"✨",onclick:function(){
+    fxBar.hidden=!fxBar.hidden;
+    fxToggle.setAttribute("aria-expanded",fxBar.hidden?"false":"true");
+    fxToggle.setAttribute("aria-label",fxBar.hidden?"Mostrar efectos":"Ocultar efectos");
+    if(!fxBar.hidden){emojiBar.hidden=true;emojiToggle.setAttribute("aria-expanded","false");ac();}
+  }});
+  var callBtn=el("button",{type:"button",class:"btn soft sm",text:"📞 Llamar",onclick:function(){ac();startCall(false);}});
+  var vidBtn=el("button",{type:"button",class:"btn soft sm",text:"🎥 Video",onclick:function(){ac();startCall(true);}});
   var recStatus=el("span",{class:"rec-pill",text:""});
   var micBtn=el("button",{type:"button",class:"btn soft sm",text:"🎤 Voz",onclick:function(){
     if(!navigator.mediaDevices||!window.MediaRecorder){banner("Tu navegador no soporta grabación de voz en este visor.");return;}
@@ -1248,7 +1721,7 @@ function viewChat(){
         var mr=new MediaRecorder(stream);
         chatRec.mediaRecorder=mr;chatRec.recording=true;
         micBtn.className="btn danger sm";micBtn.textContent="⏹ Enviar voz";
-        recStatus.textContent="Grabando (máx. 45 s)… al detener se envía";
+        recStatus.textContent="Grabando (máx. 30 s)… al detener se envía";
         mr.ondataavailable=function(ev){if(ev.data&&ev.data.size)chatRec.chunks.push(ev.data);};
         mr.onstop=function(){
           clearTimeout(chatRec.timer);
@@ -1256,31 +1729,50 @@ function viewChat(){
           var blob=new Blob(chatRec.chunks,{type:mr.mimeType||"audio/webm"});
           var rd=new FileReader();
           rd.onload=function(ev){
-            S.chat.push({id:uid(),sender:nameInp.value.trim()||myName(),text:"",audio:ev.target.result,at:Date.now()});
+            S.chat.push({id:uid(),dev:DEV.id,sender:nameInp.value.trim()||myName(),text:"",audio:ev.target.result,at:Date.now()});
             if(S.chat.length>60)S.chat=S.chat.slice(-60);
-            saveLocal();render();
+            pruneChatAudio(S.chat);saveLocal();render();
           };
           rd.readAsDataURL(blob);
           chatRec.recording=false;recStatus.textContent="";
         };
         mr.start();
-        chatRec.timer=setTimeout(function(){if(chatRec.recording&&chatRec.mediaRecorder&&chatRec.mediaRecorder.state==="recording")chatRec.mediaRecorder.stop();},45000);
+        chatRec.timer=setTimeout(function(){if(chatRec.recording&&chatRec.mediaRecorder&&chatRec.mediaRecorder.state==="recording")chatRec.mediaRecorder.stop();},30000);
       }).catch(function(){banner("Permiso de micrófono denegado o no disponible.");});
     }else if(chatRec.mediaRecorder){chatRec.mediaRecorder.stop();}
   }});
   inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();send();}});
   function send(){
     var t=inp.value.trim();if(!t)return;
-    S.chat.push({id:uid(),sender:nameInp.value.trim()||myName(),text:t,at:Date.now()});
+    S.chat.push({id:uid(),dev:DEV.id,sender:nameInp.value.trim()||myName(),text:t,at:Date.now()});
     inp.value="";if(S.chat.length>60)S.chat=S.chat.slice(-60);saveLocal();render();
   }
   box.appendChild(el("div",{class:"card"},[
     el("div",{class:"row",style:"margin-bottom:8px"},[el("span",{class:"sub",text:"Tu nombre en este celular:"}),nameInp]),
     cb,
-    el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px"},[micBtn,recStatus]),
-    emojiBar,
-    el("div",{style:"display:flex;gap:6px;align-items:center"},[emojiToggle,inp,el("button",{type:"button",class:"btn primary sm",text:"Enviar",onclick:send})])
+    el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px"},[micBtn,callBtn,vidBtn,recStatus]),
+    emojiBar,fxBar,
+    el("div",{style:"display:flex;gap:6px;align-items:center"},[emojiToggle,fxToggle,inp,el("button",{type:"button",class:"btn primary sm",text:"Enviar",onclick:send})])
   ]));
+  return box;
+}
+
+function viewBitacora(){
+  var box=el("div"),log=loadLog().slice().reverse();
+  box.appendChild(el("div",{class:"sectionhead"},[
+    el("h2",{text:"Bitácora ("+log.length+")"}),
+    el("button",{type:"button",class:"btn danger sm",text:"Limpiar",onclick:function(){try{localStorage.removeItem(KEY_LOG);}catch(e){}render();}})
+  ]));
+  box.appendChild(el("div",{class:"sub",style:"margin:-4px 0 10px",text:"Aquí quedan guardados los avisos de la app en este celular."}));
+  if(!log.length){box.appendChild(el("div",{class:"card empty"},[el("p",{text:"Aún no hay movimientos registrados."})]));return box;}
+  var card=el("div",{class:"card"});
+  log.forEach(function(e,i){
+    card.appendChild(el("div",{style:"padding:8px 0;"+(i?"border-top:1px solid var(--line)":"")},[
+      el("div",{class:"sub",style:"font-size:11px",text:new Date(e.t).toLocaleString("es-CO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}),
+      el("div",{text:e.m})
+    ]));
+  });
+  box.appendChild(card);
   return box;
 }
 
@@ -1583,6 +2075,7 @@ function productForm(id){
       S.products.push({id:pid,name:v.name,cost:v.cost,price:v.price,image:svgThumb(v.name.slice(0,8),"#FBF0E4","#C97A32"),at:Date.now()});
       if(targetProd>0)S.moves.push({id:uid(),productId:pid,kind:"produccion",qty:targetProd,price:0,date:todayISO(),at:Date.now()});
     }
+    logEvent((p?"Sabor actualizado: ":"Sabor creado: ")+v.name);
     saveLocal();return null;
   }});
 }
@@ -1591,6 +2084,7 @@ function stockForm(pid){
   simpleForm("Sumar stock",[{id:"qty",label:"Cantidad nueva",type:"number",value:""},{id:"date",label:"Fecha",type:"date",value:todayISO()}],{submit:function(v){
     if(!posInt(v.qty))return "Escribe una cantidad entera mayor a 0.";
     S.moves.push({id:uid(),productId:pid,kind:"produccion",qty:v.qty,price:0,date:v.date||todayISO(),at:Date.now()});
+    logEvent("Stock agregado: +"+v.qty+" "+pname(pid));
     saveLocal();return null;
   }});
 }
@@ -1740,7 +2234,7 @@ function saleForm(pid,mode){
       if(v.clientPhone)upsertClient(v.clientName,v.clientPhone);
       S.moves.push(rec);
       saveLocal();
-      banner("Venta registrada y descontada del inventario.");
+      banner("Venta registrada ("+money(totalVenta)+(v.clientName?" · "+v.clientName:"")+") y descontada del inventario.");
       return null;
     }
   });
@@ -1806,7 +2300,7 @@ function moveDetail(rawM){
       }
       r.payMethod.addEventListener("change",sync);sync();
     },
-    extra:[el("button",{type:"button",class:"btn danger full",style:"margin-top:6px",text:"Eliminar venta",onclick:function(){S.moves=S.moves.filter(function(x){return x.id!==rawM.id;});saveLocal();closeSheet();render();}})],
+    extra:[el("button",{type:"button",class:"btn danger full",style:"margin-top:6px",text:"Eliminar venta",onclick:function(){logEvent("Venta eliminada"+(rawM.clientName?" ("+rawM.clientName+")":""));S.moves=S.moves.filter(function(x){return x.id!==rawM.id;});saveLocal();closeSheet();render();}})],
     submit:function(v){
       var needed={},tot=0;
       if(isPromo){
@@ -1896,9 +2390,10 @@ function expenseForm(id){
     {id:"category",label:"Categoría",type:"select",options:CATS.map(function(c){return {v:c,l:c};}),value:e?e.category:"Ingredientes"},
     {id:"amount",label:"Valor (COP)",type:"number",value:e?e.amount:""},
     {id:"date",label:"Fecha",type:"date",value:e?e.date:todayISO()}
-  ],{extra:e?[el("button",{type:"button",class:"btn danger full",style:"margin-top:6px",text:"Eliminar gasto",onclick:function(){S.expenses=S.expenses.filter(function(x){return x.id!==id;});saveLocal();closeSheet();render();}})]:[],
+  ],{extra:e?[el("button",{type:"button",class:"btn danger full",style:"margin-top:6px",text:"Eliminar gasto",onclick:function(){logEvent("Gasto eliminado");S.expenses=S.expenses.filter(function(x){return x.id!==id;});saveLocal();closeSheet();render();}})]:[],
   submit:function(v){
     if(!v.concept||!isFinite(v.amount)||v.amount<=0)return "Completa concepto y valor.";
+    logEvent((e?"Gasto editado: ":"Gasto registrado: ")+v.concept+" "+money(v.amount));
     if(e){e.concept=v.concept;e.category=v.category;e.amount=v.amount;e.date=v.date;}
     else S.expenses.push({id:uid(),concept:v.concept,category:v.category,amount:v.amount,date:v.date||todayISO(),at:Date.now()});
     saveLocal();return null;
@@ -2085,7 +2580,27 @@ function openBackupModal(){
     ]),
     el("button",{type:"button",class:"btn danger full sm",text:"Borrar datos…",onclick:wipeData})
   ]);
-  wrap.appendChild(c1);wrap.appendChild(c2);wrap.appendChild(c3);
+  var fxBtn=el("button",{type:"button",class:"btn soft full sm",text:DEV.fxMute?"Efectos recibidos: silenciados":"Efectos recibidos: activados",onclick:function(){
+    DEV.fxMute=!DEV.fxMute;saveDev();fxBtn.textContent=DEV.fxMute?"Efectos recibidos: silenciados":"Efectos recibidos: activados";
+  }});
+  var turnUrlInp=el("input",{type:"text",autocomplete:"off",value:DEV.turnUrl||"",placeholder:"turn:..."});
+  var turnUserInp=el("input",{type:"text",autocomplete:"off",value:DEV.turnUser||""});
+  var turnPassInp=el("input",{type:"password",autocomplete:"off",value:DEV.turnPass||""});
+  var c4=el("div",{class:"modal-card"},[
+    el("h3",{text:"Chat en este celular"}),
+    el("div",{class:"sub",style:"margin-bottom:8px",text:"Si los silencias, los efectos del otro celular no suenan ni se mueven; quedan en el chat con el botón Repetir."}),
+    fxBtn,
+    el("h3",{style:"margin-top:12px",text:"Llamadas · servidor de apoyo (opcional)"}),
+    el("div",{class:"sub",style:"margin-bottom:8px",text:"Solo si las llamadas no conectan con datos móviles. Las llamadas siempre van cifradas; este servidor solo retransmite datos ya cifrados. Se guarda en este celular y debe ponerse en los dos."}),
+    el("label",{class:"field"},[el("span",{text:"Dirección TURN (ej. turn:servidor.com:3478)"}),turnUrlInp]),
+    el("label",{class:"field"},[el("span",{text:"Usuario"}),turnUserInp]),
+    el("label",{class:"field"},[el("span",{text:"Contraseña"}),turnPassInp]),
+    el("button",{type:"button",class:"btn soft full sm",text:"Guardar servidor",onclick:function(){
+      DEV.turnUrl=turnUrlInp.value.trim();DEV.turnUser=turnUserInp.value.trim();DEV.turnPass=turnPassInp.value;saveDev();banner(DEV.turnUrl?"Servidor de apoyo guardado.":"Servidor de apoyo quitado.");
+    }})
+  ]);
+  wrap.appendChild(c1);wrap.appendChild(c2);wrap.appendChild(c4);wrap.appendChild(c3);
+  wrap.appendChild(el("div",{class:"sub",style:"text-align:center;margin:12px 0 8px",text:"Cositas de Lucía · versión "+APP_VERSION}));
   wrap.appendChild(el("button",{type:"button",class:"btn full",text:"Cerrar",onclick:closeSheet}));
   openSheet("Datos y Respaldo",wrap);
 }
@@ -2094,6 +2609,7 @@ function openBackupModal(){
 function render(){
   try{
     var m=document.getElementById("main"),top=m.scrollTop;
+    if(activeTab==="chat"&&document.visibilityState==="visible"&&DEV.id)markChatSeen();
     var ci=m.querySelector("input[data-chat-input]"),keep=ci?{v:ci.value,f:document.activeElement===ci}:null;
     var v=activeTab==="resumen"?viewResumen():
           activeTab==="reservas"?viewReservas():
@@ -2102,12 +2618,13 @@ function render(){
           activeTab==="deudas"?viewDeudas():
           activeTab==="clientes"?viewClientes():
           activeTab==="qr"?viewQR():
-          activeTab==="chat"?viewChat():viewGastos();
+          activeTab==="chat"?viewChat():
+          activeTab==="bitacora"?viewBitacora():viewGastos();
     m.replaceChildren(v);m.scrollTop=top;
     var ni=m.querySelector("input[data-chat-input]");
     if(ni){if(keep){ni.value=keep.v;if(keep.f)ni.focus();}var cbx=m.querySelector(".chat-box");if(cbx)cbx.scrollTop=cbx.scrollHeight;}
     document.querySelectorAll("#tabsNav button").forEach(function(b){b.setAttribute("aria-selected",b.dataset.tab===activeTab?"true":"false");});
-    updateSyncPill();
+    updateSyncPill();updateChatBadge();
   }catch(err){banner("Error al mostrar la vista: "+err.message);}
 }
 
@@ -2116,6 +2633,7 @@ document.getElementById("tabsNav").addEventListener("click",function(ev){
   var b=ev.target.closest("button[data-tab]");if(!b)return;
   activeTab=b.dataset.tab;render();document.getElementById("main").scrollTop=0;
 });
+document.getElementById("banner").addEventListener("click",function(){banner("");});
 document.getElementById("scrim").addEventListener("click",function(ev){if(ev.target.id==="scrim")closeSheet();});
 document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&document.getElementById("scrim").classList.contains("on"))closeSheet();});
 document.getElementById("backupBtn").addEventListener("click",openBackupModal);
@@ -2132,7 +2650,7 @@ loadFbCfg();
 if(S.settings.theme==="dark")document.documentElement.setAttribute("data-theme","dark");
 render();
 if(fbCfg.enabled && fbCfg.apiKey && fbCfg.projectId)connectFirebase(true).catch(function(){if(!IS_WEB)banner(NO_WEB_MSG);});
-window.addEventListener("visibilitychange",function(){if(document.hidden)saveLocal(true);});
+window.addEventListener("visibilitychange",function(){if(document.hidden)saveLocal(true);else if(activeTab==="chat")render();else updateChatBadge();});
 })();
 </script>
 </body>
