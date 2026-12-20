@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cositas de Lucía · Control (v16 limpia)</title>
+<title>Cositas de Lucía · Control (v17)</title>
 <meta name="claude:search" content="Control app for a small cookie business: stock by flavor, sales with promo packs, reservations, debts, expenses, payment QR sharing and a two-person chat with voice notes and emojis. Mobile layout with bottom tabs in pink and cream, with a dark mode. Similar to a simple inventory and point-of-sale tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -649,7 +649,7 @@ function applyCloudPayload(payload){
   if(Array.isArray(payload.reserves))S.reserves=payload.reserves;
   else if(Array.isArray(payload.reservations))S.reserves=payload.reservations;
   if(Array.isArray(payload.clients))S.clients=payload.clients;
-  if(Array.isArray(payload.chat))S.chat=payload.chat;
+  if(Array.isArray(payload.chat))S.chat=mergeChat(S.chat,payload.chat);
   if(payload.qr)S.qr=Object.assign({},S.qr,payload.qr);
   if(payload.settings && !Array.isArray(payload.settings))S.settings=Object.assign({},S.settings,payload.settings);
   var fixed=reconcileInventory(true);
@@ -713,6 +713,34 @@ function saveLocal(skipCloud){
     var docRef=fbState.db.collection("salas").doc((fbCfg.roomCode||"cositas-lucia-2026").trim());
     docRef.set({payload:JSON.parse(JSON.stringify(S)),updatedAt:Date.now()},{merge:true}).catch(function(){});
   }
+}
+/* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
+var KEY_DEV="cositas_lucia_device_v1";
+var DEV={name:"",chatClearedAt:0,pwHash:"",pwSalt:""};
+function loadDev(){
+  try{var r=JSON.parse(localStorage.getItem(KEY_DEV)||"null");if(r&&typeof r==="object")Object.assign(DEV,r);}catch(e){}
+  if(!DEV.name)DEV.name=(S.settings&&S.settings.myName)||"Lucía";
+}
+function saveDev(){try{localStorage.setItem(KEY_DEV,JSON.stringify(DEV));}catch(e){}}
+function myName(){return DEV.name||"Lucía";}
+function hashPw(pw,salt){
+  var data=salt+"|"+pw;
+  if(window.crypto&&crypto.subtle&&window.TextEncoder){
+    return crypto.subtle.digest("SHA-256",new TextEncoder().encode(data)).then(function(buf){
+      return Array.prototype.map.call(new Uint8Array(buf),function(b){return ("0"+b.toString(16)).slice(-2);}).join("");
+    });
+  }
+  var h=5381;for(var i=0;i<data.length;i++)h=((h<<5)+h+data.charCodeAt(i))|0;
+  return Promise.resolve("d"+(h>>>0).toString(16));
+}
+function checkPw(pw){
+  if(!DEV.pwHash)return Promise.resolve(true);
+  return hashPw(pw||"",DEV.pwSalt).then(function(h){return h===DEV.pwHash;});
+}
+function mergeChat(a,b){
+  var map={};
+  (a||[]).concat(b||[]).forEach(function(m){if(m&&m.id&&!map[m.id])map[m.id]=m;});
+  return Object.keys(map).map(function(k){return map[k];}).sort(function(x,y){return (x.at||0)-(y.at||0);}).slice(-60);
 }
 function banner(t){var b=document.getElementById("banner");if(!t){b.hidden=true;return;}b.textContent=t;b.hidden=false;}
 
@@ -823,7 +851,7 @@ var MSG_VARIANTS=[
 function viewResumen(){
   var s=stats(),t=s.t,box=el("div");
   box.appendChild(el("div",{class:"card",style:"margin-bottom:10px"},[
-    el("div",{class:"row",style:"margin-bottom:8px"},[el("h2",{style:"margin:0",text:"Consolidado de caja"}),el("span",{class:"pill ok",text:"v16 Validado"})]),
+    el("div",{class:"row",style:"margin-bottom:8px"},[el("h2",{style:"margin:0",text:"Consolidado de caja"}),el("span",{class:"pill ok",text:"v17 Validado"})]),
     el("div",{class:"money",style:"margin:0"},[kpiTile("Efectivo",money(t.cash)),kpiTile("Transferencia",money(t.transfer)),kpiTile("Por cobrar",money(t.debt))])
   ]));
   box.appendChild(el("div",{class:"tiles"},[kpiTile("Disponibles",NUM.format(t.avail),"accent"),kpiTile("Vendidos",NUM.format(t.sold)),kpiTile("Producidos",NUM.format(t.prod))]));
@@ -1184,9 +1212,10 @@ function viewChat(){
   box.appendChild(el("div",{class:"sectionhead"},[el("h2",{text:"Chat en pareja"}),el("span",{class:"pill "+(fbState.status==="online"?"ok":"low"),text:fbState.status==="online"?"Online":"Local"})]));
   var cb=el("div",{class:"chat-box"});
   cb.addEventListener("click",function(){document.querySelectorAll(".audio-menu").forEach(function(m){m.hidden=true;});});
-  if(!S.chat.length)cb.appendChild(el("div",{class:"sub",style:"text-align:center;padding:20px 0",text:"Escribe un mensaje, usa emoticones o envía una nota de voz."}));
-  S.chat.slice(-40).forEach(function(m){
-    var me=m.sender===(S.settings.myName||"Lucía");
+  var visibleChat=S.chat.filter(function(m){return (m.at||0)>(DEV.chatClearedAt||0);});
+  if(!visibleChat.length)cb.appendChild(el("div",{class:"sub",style:"text-align:center;padding:20px 0",text:"Escribe un mensaje, usa emoticones o envía una nota de voz."}));
+  visibleChat.slice(-40).forEach(function(m){
+    var me=m.sender===myName();
     var bodyKids=[];
     if(m.text && !m.audio)bodyKids.push(el("div",{text:m.text}));
     if(m.audio)bodyKids.push(createCompactAudioPill(m.audio,m.id));
@@ -1194,8 +1223,8 @@ function viewChat(){
     cb.appendChild(el("div",{class:"msg "+(me?"me":"other")},bodyKids));
   });
   var inp=el("input",{type:"text","data-chat-input":"1",enterkeyhint:"send",placeholder:"Escribe un mensaje…",style:"flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)"});
-  var nameInp=el("input",{type:"text",value:S.settings.myName||"Lucía",placeholder:"Tu nombre",style:"width:110px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:13px"});
-  nameInp.addEventListener("change",function(){S.settings.myName=nameInp.value.trim()||"Lucía";saveLocal();});
+  var nameInp=el("input",{type:"text",value:myName(),placeholder:"Tu nombre",style:"width:110px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:13px"});
+  nameInp.addEventListener("change",function(){DEV.name=nameInp.value.trim()||"Lucía";nameInp.value=DEV.name;saveDev();});
   var emojiBar=el("div",{class:"emoji-bar",hidden:"hidden"});
   EMOJIS.forEach(function(em){
     emojiBar.appendChild(el("button",{type:"button",class:"emoji-btn",text:em,onclick:function(){
@@ -1227,7 +1256,7 @@ function viewChat(){
           var blob=new Blob(chatRec.chunks,{type:mr.mimeType||"audio/webm"});
           var rd=new FileReader();
           rd.onload=function(ev){
-            S.chat.push({id:uid(),sender:nameInp.value.trim()||"Lucía",text:"",audio:ev.target.result,at:Date.now()});
+            S.chat.push({id:uid(),sender:nameInp.value.trim()||myName(),text:"",audio:ev.target.result,at:Date.now()});
             if(S.chat.length>60)S.chat=S.chat.slice(-60);
             saveLocal();render();
           };
@@ -1242,11 +1271,11 @@ function viewChat(){
   inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();send();}});
   function send(){
     var t=inp.value.trim();if(!t)return;
-    S.chat.push({id:uid(),sender:nameInp.value.trim()||"Lucía",text:t,at:Date.now()});
+    S.chat.push({id:uid(),sender:nameInp.value.trim()||myName(),text:t,at:Date.now()});
     inp.value="";if(S.chat.length>60)S.chat=S.chat.slice(-60);saveLocal();render();
   }
   box.appendChild(el("div",{class:"card"},[
-    el("div",{class:"row",style:"margin-bottom:8px"},[el("span",{class:"sub",text:"Tu nombre en chat:"}),nameInp]),
+    el("div",{class:"row",style:"margin-bottom:8px"},[el("span",{class:"sub",text:"Tu nombre en este celular:"}),nameInp]),
     cb,
     el("div",{style:"display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px"},[micBtn,recStatus]),
     emojiBar,
@@ -1876,6 +1905,100 @@ function expenseForm(id){
   }});
 }
 
+/* ---------- Contraseña local y borrados ---------- */
+function emptyBusinessData(){S.moves=[];S.expenses=[];S.reserves=[];S.clients=[];}
+/* Hoja de confirmación: pide contraseña (si existe) y/o escribir BORRAR antes de ejecutar */
+function destructiveSheet(cfg){
+  var wrap=el("div"),err=el("div",{class:"err",role:"alert"});
+  wrap.appendChild(el("div",{class:"sub",style:"margin-bottom:10px;white-space:pre-line",text:cfg.message}));
+  var pwInp=null,wordInp=null;
+  if(DEV.pwHash){
+    pwInp=el("input",{type:"password",autocomplete:"off",placeholder:"Tu contraseña"});
+    wrap.appendChild(el("label",{class:"field"},[el("span",{text:"Contraseña"}),pwInp]));
+  }
+  if(cfg.typeWord){
+    wordInp=el("input",{type:"text",autocomplete:"off",autocapitalize:"characters",placeholder:cfg.typeWord});
+    wrap.appendChild(el("label",{class:"field"},[el("span",{text:"Escribe "+cfg.typeWord+" para confirmar"}),wordInp]));
+  }
+  wrap.appendChild(err);
+  cfg.actions.forEach(function(a){
+    var b=el("button",{type:"button",class:"btn "+(a.cls||"danger")+" full",style:"margin-bottom:8px",text:a.label,onclick:function(){
+      err.textContent="";
+      if(a.disabled)return;
+      if(wordInp&&wordInp.value.trim().toUpperCase()!==cfg.typeWord){err.textContent="Escribe "+cfg.typeWord+" para continuar.";return;}
+      checkPw(pwInp?pwInp.value:"").then(function(ok){
+        if(!ok){err.textContent="Contraseña incorrecta.";return;}
+        closeSheet();a.run();
+      });
+    }});
+    if(a.disabled)b.setAttribute("disabled","disabled");
+    wrap.appendChild(b);
+    if(a.hint)wrap.appendChild(el("div",{class:"fnote",style:"margin:-4px 0 10px",text:a.hint}));
+  });
+  wrap.appendChild(el("button",{type:"button",class:"btn full",text:"Cancelar",onclick:closeSheet}));
+  openSheet(cfg.title,wrap);
+}
+function passwordSheet(){
+  var has=!!DEV.pwHash,wrap=el("div"),err=el("div",{class:"err",role:"alert"});
+  var curInp=el("input",{type:"password",autocomplete:"off",placeholder:"Contraseña actual"});
+  var newInp=el("input",{type:"password",autocomplete:"new-password",placeholder:"Mínimo 4 caracteres"});
+  var rep2=el("input",{type:"password",autocomplete:"new-password",placeholder:"Repite la contraseña"});
+  wrap.appendChild(el("div",{class:"sub",style:"margin-bottom:10px",text:"Esta contraseña protege los borrados en este celular. Cada dispositivo tiene la suya y no se sincroniza."}));
+  if(has)wrap.appendChild(el("label",{class:"field"},[el("span",{text:"Contraseña actual"}),curInp]));
+  wrap.appendChild(el("label",{class:"field"},[el("span",{text:has?"Nueva contraseña":"Contraseña"}),newInp]));
+  wrap.appendChild(el("label",{class:"field"},[el("span",{text:"Repetir"}),rep2]));
+  wrap.appendChild(err);
+  wrap.appendChild(el("button",{type:"button",class:"btn primary full",text:"Guardar contraseña",onclick:function(){
+    err.textContent="";
+    if(newInp.value.length<4){err.textContent="Usa al menos 4 caracteres.";return;}
+    if(newInp.value!==rep2.value){err.textContent="Las contraseñas no coinciden.";return;}
+    checkPw(curInp.value).then(function(ok){
+      if(!ok){err.textContent="La contraseña actual es incorrecta.";return;}
+      var salt=uid();
+      hashPw(newInp.value,salt).then(function(h){DEV.pwSalt=salt;DEV.pwHash=h;saveDev();closeSheet();banner("Contraseña guardada en este celular.");});
+    });
+  }}));
+  if(has)wrap.appendChild(el("button",{type:"button",class:"btn danger full",style:"margin-top:8px",text:"Quitar contraseña",onclick:function(){
+    err.textContent="";
+    checkPw(curInp.value).then(function(ok){
+      if(!ok){err.textContent="Escribe la contraseña actual para quitarla.";return;}
+      DEV.pwHash="";DEV.pwSalt="";saveDev();closeSheet();banner("Contraseña eliminada.");
+    });
+  }}));
+  wrap.appendChild(el("button",{type:"button",class:"btn full",style:"margin-top:8px",text:"Cancelar",onclick:closeSheet}));
+  openSheet(has?"Cambiar contraseña":"Crear contraseña",wrap);
+}
+function clearChatsHere(){
+  destructiveSheet({
+    title:"Borrar chats",
+    message:"Se borrará la conversación solo en este celular.\nEn el otro celular los mensajes se quedan.",
+    actions:[{label:"Borrar chats de este celular",run:function(){
+      DEV.chatClearedAt=Date.now();saveDev();render();banner("Chats borrados en este celular. El otro dispositivo no cambia.");
+    }}]
+  });
+}
+function wipeData(){
+  var canCloud=!!(fbState.user&&fbState.db&&fbState.status==="online");
+  destructiveSheet({
+    title:"Borrar datos",
+    message:"Se borran ventas, stock producido, gastos, reservas y clientes. Se conservan los sabores, promociones, datos de pago y los chats.\nEsta acción no se puede deshacer; exporta un JSON antes si quieres conservar una copia.",
+    typeWord:"BORRAR",
+    actions:[
+      {label:"Borrar solo en este celular",hint:"Desconecta la nube de este celular para no borrar los datos del otro. Si vuelves a conectar, se bajan de nuevo.",run:function(){
+        emptyBusinessData();
+        fbCfg.enabled=false;saveFbCfg();
+        stopFirestore();if(fbState.unsubAuth){try{fbState.unsubAuth();}catch(e){}fbState.unsubAuth=null;}
+        fbState.status="local";fbState.msg="Solo local";updateSyncPill();
+        saveLocal(true);render();banner("Datos borrados en este celular. La nube y el otro dispositivo no cambiaron.");
+      }},
+      {label:"Borrar aquí y en la nube (todos)",disabled:!canCloud,hint:canCloud?"También se vacía la nube y el otro celular quedará sin datos.":"Disponible solo con la sesión iniciada y en línea.",run:function(){
+        emptyBusinessData();saveLocal(true);render();
+        pushToCloud().then(function(){banner("Datos borrados aquí y en la nube.");}).catch(function(e){banner("Se borró aquí, pero no se pudo vaciar la nube: "+e.message);});
+      }}
+    ]
+  });
+}
+
 function openBackupModal(){
   var wrap=el("div");
   var statusBadge=el("span",{class:"pill "+(fbState.status==="online"?"ok":fbState.status==="err"?"out":"low"),text:fbState.status==="online"?"Online":fbState.status==="err"?"Error":fbState.status==="auth"?"Sin sesión":"Local"});
@@ -1954,10 +2077,13 @@ function openBackupModal(){
     fileImp
   ]);
   var c3=el("div",{class:"modal-card"},[
-    el("h3",{text:"Restaurar respaldo validado"}),
-    el("button",{type:"button",class:"btn caramel full sm",text:"Restaurar datos iniciales (vacío)",onclick:function(){
-      S=JSON.parse(JSON.stringify(SEED_BACKUP));S.moves=S.moves.map(normalizeMove);saveLocal(true);render();closeSheet();banner("Datos iniciales restaurados.");
-    }})
+    el("h3",{text:"Seguridad y limpieza (este celular)"}),
+    el("div",{class:"sub",style:"margin-bottom:8px",text:DEV.pwHash?"Contraseña activa: los borrados la piden.":"Sin contraseña. Crea una para proteger los borrados."}),
+    el("div",{class:"btn-grid",style:"margin-bottom:8px"},[
+      el("button",{type:"button",class:"btn soft sm",text:DEV.pwHash?"Cambiar contraseña":"Crear contraseña",onclick:passwordSheet}),
+      el("button",{type:"button",class:"btn danger sm",text:"Borrar chats",onclick:clearChatsHere})
+    ]),
+    el("button",{type:"button",class:"btn danger full sm",text:"Borrar datos…",onclick:wipeData})
   ]);
   wrap.appendChild(c1);wrap.appendChild(c2);wrap.appendChild(c3);
   wrap.appendChild(el("button",{type:"button",class:"btn full",text:"Cerrar",onclick:closeSheet}));
@@ -2001,6 +2127,7 @@ document.getElementById("themeBtn").addEventListener("click",function(){
 });
 
 loadLocal();
+loadDev();
 loadFbCfg();
 if(S.settings.theme==="dark")document.documentElement.setAttribute("data-theme","dark");
 render();
