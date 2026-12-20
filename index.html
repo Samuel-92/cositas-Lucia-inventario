@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cositas de Lucía · Control (v19)</title>
+<title>Cositas de Lucía · Control (v21.3 FX Pro)</title>
 <meta name="claude:search" content="Control app for a small cookie business: stock by flavor, sales with promo packs, reservations, debts, expenses, payment QR sharing and a two-person chat with voice notes and emojis. Mobile layout with bottom tabs in pink and cream, with a dark mode. Similar to a simple inventory and point-of-sale tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -282,7 +282,16 @@ details.acc .acc-body{padding:0 14px 12px;border-top:1px solid var(--line)}
 @keyframes fxPop{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}30%{transform:translate(-50%,-50%) scale(1.2);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
 @keyframes fxThrow{0%{transform:translate(-45vw,45vh) scale(.4) rotate(0deg);opacity:1}100%{transform:translate(-50%,-50%) scale(2.4) rotate(540deg);opacity:1}}
 @keyframes fxSplat{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}12%{opacity:.95}70%{opacity:.9}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+@keyframes fxKid{0%{transform:translateX(-120px)}25%{transform:translateX(8vw)}70%{transform:translateX(8vw) rotate(-8deg)}100%{transform:translateX(-120px);opacity:0}}
+@keyframes fxBalloon{0%{transform:translate(14vw,70vh) scale(.6)}45%{transform:translate(34vw,28vh) scale(1.1)}100%{transform:translate(calc(50vw - 23px),calc(48vh - 28px)) scale(2.4);opacity:1}}
+@keyframes fxRipple{0%{transform:translate(-50%,-50%) scale(.3);opacity:1}100%{transform:translate(-50%,-50%) scale(7);opacity:0}}
+@keyframes fxDrop{0%{transform:translate(-50%,-50%);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy)));opacity:0}}
 @keyframes fxDrip{0%{transform:scaleY(0);opacity:1}60%{transform:scaleY(1);opacity:.95}100%{transform:scaleY(1) translateY(30px);opacity:0}}
+/* Mejoras para efecto de Agua realista */
+@keyframes fxWave{0%{transform:translateY(100%) scaleX(1.2);opacity:.9}45%{transform:translateY(10%) scaleX(1.05);opacity:.95}100%{transform:translateY(-20%) scaleX(1);opacity:0}}
+@keyframes fxGlassDrop{0%{transform:translateY(0) scale(.3);opacity:0}10%{transform:translateY(0) scale(1);opacity:.92}35%{transform:translateY(4px) scale(1);opacity:.92}100%{transform:translateY(38vh) scaleX(.85) scaleY(1.25);opacity:0}}
+@keyframes fxSplashBurst{0%{transform:translate(-50%,-50%) scale(.2);opacity:1}100%{transform:translate(-50%,-50%) scale(2.8);opacity:0}}
+.fx-glass-drop{position:absolute;border-radius:50% 50% 52% 52%;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.95),rgba(140,210,255,.55) 55%,rgba(40,130,220,.45));box-shadow:inset -1px -2px 4px rgba(0,60,120,.25),0 2px 5px rgba(0,80,160,.2)}
 .emoji-btn{background:none;border:0;border-radius:8px;padding:4px 0;font-size:18px;line-height:1.2;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .emoji-btn:hover,.emoji-btn:focus-visible{background:var(--accent-soft)}
 .emoji-toggle{flex-shrink:0;min-width:44px;font-size:18px;padding:4px 10px}
@@ -698,7 +707,7 @@ function applyCloudPayload(payload){
   if(payload.qr)S.qr=Object.assign({},S.qr,payload.qr);
   if(payload.settings && !Array.isArray(payload.settings))S.settings=Object.assign({},S.settings,payload.settings);
   var fixed=reconcileInventory(true);
-  saveLocal(true);checkIncomingFx();render();
+  saveLocal(true);checkIncomingFx();checkIncomingMsg();render();
   if(fixed.length){
     banner("Copia restaurada: se ajustó el stock faltante para evitar negativos en "+fixed.join(", ")+".");
   }
@@ -767,15 +776,16 @@ function saveLocal(skipCloud){
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var APP_VERSION="19";
+var APP_VERSION="21.3";
 var TITLE_BASE=document.title;
-var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
+var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxSeen:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
   try{var r=JSON.parse(localStorage.getItem(KEY_DEV)||"null");if(r&&typeof r==="object")Object.assign(DEV,r);}catch(e){}
   if(!DEV.name)DEV.name=(S.settings&&S.settings.myName)||"Lucía";
   if(!DEV.id)DEV.id=uid();
   if(DEV.chatSeenAt==null)DEV.chatSeenAt=Date.now();
   if(DEV.fxSeenAt==null)DEV.fxSeenAt=Date.now();
+  if(!Array.isArray(DEV.fxSeen)){DEV.fxSeen=[];(S.chat||[]).forEach(function(m){if(m&&m.fx&&m.id)DEV.fxSeen.push(m.id);});}
   saveDev();
 }
 function saveDev(){try{localStorage.setItem(KEY_DEV,JSON.stringify(DEV));}catch(e){}}
@@ -794,13 +804,65 @@ function updateChatBadge(){
   document.title=(n>0?"("+n+") ":"")+TITLE_BASE;
 }
 
+/* ---------- Notificaciones del sistema (Mensajes y Llamadas) ---------- */
+function requestNotifPerm(){
+  if(!("Notification" in window)){banner("Este navegador no soporta notificaciones.");return;}
+  if(Notification.permission==="granted"){banner("Las notificaciones ya están activadas ✅");return;}
+  Notification.requestPermission().then(function(p){
+    if(p==="granted")banner("¡Notificaciones activadas! Te avisaremos de mensajes y llamadas 🔔");
+    else banner("Permiso denegado. Puedes activarlo en los ajustes del navegador.");
+  });
+}
+function sendSystemNotif(title,body,tag,onClick){
+  if(!("Notification" in window)||Notification.permission!=="granted")return;
+  try{
+    var n=new Notification(title,{
+      body:body,
+      tag:tag||"cositas-lucia",
+      renotify:true,
+      vibrate:[200,100,200]
+    });
+    n.onclick=function(){
+      try{window.focus();}catch(e){}
+      if(onClick)onClick();
+      n.close();
+    };
+  }catch(e){}
+}
+function playMsgChime(){
+  var c=ac();if(!c||c.state!=="running")return;
+  var t=c.currentTime+0.02;
+  sTone(c,"sine",880,1174,t,0.12,0.14);
+  sTone(c,"sine",1174,1319,t+0.11,0.16,0.12);
+}
+var lastNotifMsgId="";
+function checkIncomingMsg(){
+  if(!DEV.id||!S.chat.length)return;
+  var last=S.chat[S.chat.length-1];
+  if(!last||!last.id||isMine(last)||last.id===lastNotifMsgId)return;
+  if(Math.abs(Date.now()-(last.at||0))>2*60000)return;
+  lastNotifMsgId=last.id;
+  var txt=last.fx?((FX[last.fx]&&FX[last.fx].other)||"te envió un efecto"):(last.audio?"🎤 Te envió una nota de voz":last.text);
+  if(document.hidden || activeTab!=="chat"){
+    if(!DEV.fxMute)playMsgChime();
+    sendSystemNotif(
+      "💬 "+(last.sender||"Nuevo mensaje")+" · Cositas de Lucía",
+      txt,
+      "chat-msg",
+      function(){activeTab="chat";render();}
+    );
+  }
+}
+
 /* ---------- Efectos de chat con sonido (estilo Messenger) ---------- */
 var FX={
   agua:{ico:"💦",label:"Agua",me:"Lanzaste agua",other:"te lanzó agua"},
   zumbido:{ico:"📳",label:"Zumbido",me:"Enviaste un zumbido",other:"te envió un zumbido"},
   corazones:{ico:"💖",label:"Corazones",me:"Enviaste corazones",other:"te envió corazones"},
   confeti:{ico:"🎉",label:"Confeti",me:"Lanzaste confeti",other:"lanzó confeti"},
-  tomate:{ico:"🍅",label:"Tomatazo",me:"Lanzaste un tomate",other:"te lanzó un tomate"}
+  tomate:{ico:"🍅",label:"Tomatazo",me:"Lanzaste un tomate",other:"te lanzó un tomate"},
+  globo:{ico:"🧒",label:"Globo de agua",me:"Lanzaste un globo de agua",other:"te lanzó un globo de agua"},
+  pastel:{ico:"🥧",label:"Pastelazo",me:"Lanzaste un pastel",other:"te lanzó un pastel"}
 };
 var audioCtx=null;
 function ac(){
@@ -832,31 +894,70 @@ function sNoise(c,t0,dur,vol,ftype,f0,f1){
   var g=c.createGain();g.gain.setValueAtTime(vol,t0);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
   s.connect(f);f.connect(g);g.connect(c.destination);s.start(t0);
 }
+var FX_VIBRATE={
+  agua:[120,40,80,40,100],
+  zumbido:[220,70,220,70,260],
+  corazones:[30,50,30,50,60],
+  confeti:[25,30,25,30,80],
+  globo:[90,40,160],
+  tomate:[110,50,130],
+  pastel:[80,40,140]
+};
+function vibrateFx(id){
+  if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function"){
+    try{navigator.vibrate(FX_VIBRATE[id]||[80]);}catch(e){}
+  }
+}
 function fxSound(id){
-  var c=ac();if(!c||c.state!=="running")return;
-  var t=c.currentTime+0.02,k;
-  if(id==="agua"){
-    sNoise(c,t,1.0,0.5,"bandpass",2600,400);
-    sTone(c,"sine",500,900,t+0.15,0.12,0.25);sTone(c,"sine",420,800,t+0.38,0.12,0.2);sTone(c,"sine",560,1000,t+0.6,0.12,0.18);
-  }else if(id==="zumbido"){
-    for(k=0;k<6;k++){sTone(c,"square",120,100,t+k*0.14,0.1,0.22);sTone(c,"square",131,108,t+k*0.14,0.1,0.12);}
-  }else if(id==="corazones"){
-    sTone(c,"sine",784,null,t,0.5,0.18);sTone(c,"sine",988,null,t+0.12,0.5,0.18);sTone(c,"sine",1319,null,t+0.24,0.6,0.18);
-  }else if(id==="confeti"){
-    sNoise(c,t,0.15,0.6,"highpass",1500);sTone(c,"sine",300,900,t,0.12,0.3);
-    for(k=0;k<8;k++)sNoise(c,t+0.2+k*0.08,0.04,0.25,"highpass",3000);
-  }else if(id==="tomate"){
-    sNoise(c,t,0.4,0.35,"bandpass",300,3000);
-    sNoise(c,t+0.43,0.5,0.8,"lowpass",1800,200);sTone(c,"sine",140,50,t+0.43,0.35,0.6);
+  var c=ac();if(!c)return;
+  var run=function(){
+    if(c.state!=="running")return;
+    var t=c.currentTime+0.02,k;
+    if(id==="agua"){
+      sNoise(c,t,1.0,0.42,"bandpass",2600,420);
+      sTone(c,"sine",520,920,t+0.14,0.14,0.2);sTone(c,"sine",460,860,t+0.36,0.14,0.18);
+    }else if(id==="zumbido"){
+      for(k=0;k<5;k++){sTone(c,"triangle",128,108,t+k*0.14,0.11,0.22);}
+    }else if(id==="corazones"){
+      sTone(c,"sine",784,880,t,0.25,0.16);sTone(c,"sine",988,1174,t+0.12,0.28,0.16);sTone(c,"sine",1319,1568,t+0.24,0.35,0.16);
+    }else if(id==="confeti"){
+      sNoise(c,t,0.14,0.45,"highpass",1600);
+      for(k=0;k<6;k++)sTone(c,"triangle",520+k*110,null,t+0.08+k*0.06,0.12,0.14);
+    }else if(id==="globo"){
+      sTone(c,"triangle",620,240,t,0.18,0.18);
+      sNoise(c,t+0.28,0.12,0.75,"highpass",1200);
+      sNoise(c,t+0.31,0.55,0.45,"bandpass",2200,380);
+    }else if(id==="tomate"){
+      sNoise(c,t,0.28,0.35,"bandpass",400,2400);
+      sTone(c,"sine",150,52,t+0.25,0.32,0.42);
+    }else if(id==="pastel"){
+      sTone(c,"sine",240,85,t+0.18,0.28,0.35);
+      sTone(c,"triangle",880,1174,t+0.26,0.2,0.16);
+    }
+  };
+  if(c.state==="suspended"&&typeof c.resume==="function"){
+    c.resume().then(run).catch(function(){});
+  }else{
+    run();
   }
 }
 function fxVisual(id){
   var i,reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
   if(id==="agua"){
-    fxAdd("position:absolute;inset:0;background:linear-gradient(rgba(70,150,230,.28),rgba(70,150,230,.10));backdrop-filter:blur(1.5px);animation:fxFade 3.4s ease both","",3500);
-    fxAdd("position:absolute;left:50%;top:42%;font-size:96px;animation:fxPop 1.4s ease-out both","💦",1500);
-    for(i=0;i<46;i++){var w=rnd(7,18);
-      fxAdd("position:absolute;top:0;left:"+rnd(0,100)+"%;width:"+w+"px;height:"+(w*1.5)+"px;border-radius:50% 50% 55% 55%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.9),rgba(120,190,255,.75));box-shadow:0 0 6px rgba(80,160,240,.5);animation:fxFall "+rnd(1.3,2.8)+"s cubic-bezier(.4,0,.8,1) "+rnd(0,1.1)+"s both","",4400);}
+    fxAdd("position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(120,200,255,.35),rgba(30,110,210,.22));backdrop-filter:blur(2px);animation:fxFade 4.2s ease both","",4300);
+    fxAdd("position:absolute;left:50%;top:45%;width:140px;height:140px;border-radius:50%;border:6px solid rgba(255,255,255,.85);animation:fxSplashBurst .9s ease-out both","",1000);
+    fxAdd("position:absolute;left:-10%;right:-10%;bottom:0;height:65%;background:linear-gradient(to top,rgba(35,130,235,.65),rgba(110,195,255,.35) 60%,rgba(255,255,255,.75) 95%,transparent);border-radius:48% 52% 0 0;animation:fxWave 1.4s cubic-bezier(.22,.61,.36,1) both","",1500);
+    fxAdd("position:absolute;left:50%;top:42%;font-size:105px;filter:drop-shadow(0 6px 14px rgba(0,100,200,.45));animation:fxPop 1.3s ease-out both","💦",1400);
+    for(i=0;i<24;i++){
+      var sz=rnd(8,18);
+      fxAdd("position:absolute;top:45%;left:50%;width:"+sz+"px;height:"+sz+"px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff,#6cc3ff);--dx:"+Math.round(rnd(-48,48))+"vw;--dy:"+Math.round(rnd(-42,42))+"vh;animation:fxDrop "+rnd(0.7,1.2)+"s ease-out both","",1300);
+    }
+    for(i=0;i<28;i++){
+      var gw=rnd(8,22);
+      var d=fxAdd("top:"+rnd(5,65)+"%;left:"+rnd(4,94)+"%;width:"+gw+"px;height:"+(gw*1.28)+"px;animation:fxGlassDrop "+rnd(2.6,4.2)+"s ease-in "+rnd(0.1,0.7)+"s both","",5000);
+      d.className="fx-glass-drop";
+    }
+    if(navigator.vibrate){try{navigator.vibrate([120,40,80]);}catch(e){}}
   }else if(id==="zumbido"){
     var app=document.getElementById("app");
     if(!reduce){app.classList.remove("fx-shake");void app.offsetWidth;app.classList.add("fx-shake");setTimeout(function(){app.classList.remove("fx-shake");},950);}
@@ -869,6 +970,20 @@ function fxVisual(id){
     var cols=["#E83E8C","#F5B301","#2BB673","#3B82F6","#8B5CF6","#FF6B35"];
     fxAdd("position:absolute;left:50%;top:40%;font-size:84px;animation:fxPop 1.2s ease-out both","🎉",1300);
     for(i=0;i<70;i++)fxAdd("position:absolute;top:0;left:"+rnd(0,100)+"%;width:"+rnd(7,12)+"px;height:"+rnd(11,18)+"px;background:"+cols[i%cols.length]+";border-radius:2px;animation:fxConf "+rnd(2,3.6)+"s linear "+rnd(0,.8)+"s both","",4600);
+  }else if(id==="globo"||id==="pastel"){
+    var isG=id==="globo";
+    fxAdd("position:absolute;left:0;bottom:6%;font-size:84px;animation:fxKid 1.6s ease-out both","🧒",1700);
+    fxAdd("position:absolute;left:0;top:0;width:46px;height:56px;border-radius:50% 50% 48% 48%;"+(isG?"background:radial-gradient(circle at 35% 30%,#fff,#6cc3ff 45%,#2b7fe0);box-shadow:0 0 10px rgba(40,120,230,.6);":"background:radial-gradient(circle at 35% 30%,#fff,#ffe9d6 50%,#f4a8c8);font-size:0;")+"animation:fxBalloon .85s cubic-bezier(.3,.1,.5,1) .55s both","",1500);
+    if(!isG)fxAdd("position:absolute;left:0;top:0;font-size:54px;animation:fxBalloon .85s cubic-bezier(.3,.1,.5,1) .55s both","🥧",1500);
+    setTimeout(function(){
+      var c1=isG?"rgba(70,160,240,.85)":"rgba(247,190,220,.97)",c2=isG?"rgba(70,160,240,0)":"rgba(247,190,220,0)";
+      fxAdd("position:absolute;inset:0;background:"+(isG?"rgba(60,140,230,.30)":"rgba(255,244,230,.35)")+";animation:fxFade 3.6s ease both","",3700);
+      fxAdd("position:absolute;left:50%;top:48%;width:420px;height:420px;border-radius:48% 52% 50% 50%/52% 46% 54% 48%;background:radial-gradient(circle,"+c1+" 0%,"+c1+" 50%,"+c2+" 72%);animation:fxSplat 3.8s ease-out both","",3900);
+      if(isG){fxAdd("position:absolute;left:50%;top:48%;font-size:90px;animation:fxPop 1.3s ease-out both","💦",1400);
+        fxAdd("position:absolute;left:50%;top:48%;width:60px;height:60px;border:5px solid rgba(255,255,255,.8);border-radius:50%;animation:fxRipple 1.6s ease-out both","",1700);}
+      for(var j=0;j<10;j++)fxAdd("position:absolute;top:38%;left:"+rnd(15,85)+"%;width:"+rnd(10,20)+"px;height:"+rnd(90,260)+"px;background:"+(isG?"rgba(90,170,245,.85)":"rgba(247,190,220,.97)")+";border-radius:0 0 12px 12px;transform-origin:top;animation:fxDrip 3.2s ease-in "+rnd(0,.6)+"s both","",3900);
+      for(var q=0;q<18;q++)fxAdd("position:absolute;top:48%;left:50%;width:"+rnd(8,16)+"px;height:"+rnd(8,16)+"px;border-radius:50%;background:"+(isG?"rgba(120,190,255,.9)":"#fff")+";--dx:"+Math.round(rnd(-45,45))+"vw;--dy:"+Math.round(rnd(-35,35))+"vh;animation:fxDrop 1.1s ease-out both","",1200);
+    },1380);
   }else if(id==="tomate"){
     fxAdd("position:absolute;left:50%;top:45%;font-size:60px;animation:fxThrow .45s ease-in both","🍅",500);
     setTimeout(function(){
@@ -880,6 +995,7 @@ function fxVisual(id){
 function playFx(id){
   if(!FX[id])return;
   try{fxVisual(id);}catch(e){}
+  try{vibrateFx(id);}catch(e){}
   try{fxSound(id);}catch(e){}
 }
 function sendFx(id){
@@ -887,18 +1003,24 @@ function sendFx(id){
   if(S.chat.length>60)S.chat=S.chat.slice(-60);
   saveLocal();playFx(id);render();
 }
-/* Efecto recibido: solo se reproduce solo si es reciente (últimos 30 s) y no está silenciado */
+/* Efecto recibido: se reconoce por id (no depende del reloj del celular). Si la app estaba oculta, se reproduce al volver. */
+var fxPending=null;
 function checkIncomingFx(){
   if(!DEV.id)return;
-  var maxAt=DEV.fxSeenAt||0,toPlay=null;
+  var seen=DEV.fxSeen||(DEV.fxSeen=[]),toPlay=null,changed=false;
   S.chat.forEach(function(m){
-    if(!m.fx||isMine(m)||(m.at||0)<=(DEV.fxSeenAt||0))return;
-    if((m.at||0)>maxAt)maxAt=m.at;
-    if(Date.now()-(m.at||0)<30000&&(m.at||0)>(DEV.chatClearedAt||0))toPlay=m.fx;
+    if(!m.fx||!m.id||isMine(m)||seen.indexOf(m.id)>=0)return;
+    seen.push(m.id);changed=true;
+    if((m.at||0)>(DEV.chatClearedAt||0)&&Math.abs(Date.now()-(m.at||0))<10*60000)toPlay=m.fx;
   });
-  if(maxAt>(DEV.fxSeenAt||0)){DEV.fxSeenAt=maxAt;saveDev();}
-  if(toPlay&&!DEV.fxMute)playFx(toPlay);
+  S.chat.forEach(function(m){if(m.fx&&m.id&&isMine(m)&&seen.indexOf(m.id)<0){seen.push(m.id);changed=true;}});
+  if(seen.length>80)DEV.fxSeen=seen.slice(-80);
+  if(changed)saveDev();
+  if(toPlay&&!DEV.fxMute){
+    if(document.hidden){fxPending=toPlay;}else{playFx(toPlay);logEvent("Efecto recibido: "+(FX[toPlay]&&FX[toPlay].label));}
+  }
 }
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&fxPending){var f=fxPending;fxPending=null;setTimeout(function(){playFx(f);},300);}});
 
 /* ---------- Llamadas y videollamadas (WebRTC) ----------
    El audio y el video van directo entre los dos celulares, siempre cifrados (DTLS-SRTP).
@@ -1140,6 +1262,12 @@ function onCallDoc(snap){
     buildCallUI(CALL.peer,CALL.video,true);
     setCallStatus(CALL.video?"Videollamada entrante…":"Llamada entrante…");
     startRing();
+    sendSystemNotif(
+      (CALL.video?"🎥 Videollamada entrante":"📞 Llamada entrante"),
+      CALL.peer+" te está llamando en Cositas de Lucía",
+      "call-incoming",
+      function(){if(CALL.ui)CALL.ui.root.scrollIntoView();}
+    );
     CALL.timer=setTimeout(function(){if(CALL.state==="incoming")endCall({notify:false,msg:"Llamada perdida de "+CALL.peer+"."});},50000);
   }
 }
@@ -2583,6 +2711,12 @@ function openBackupModal(){
   var fxBtn=el("button",{type:"button",class:"btn soft full sm",text:DEV.fxMute?"Efectos recibidos: silenciados":"Efectos recibidos: activados",onclick:function(){
     DEV.fxMute=!DEV.fxMute;saveDev();fxBtn.textContent=DEV.fxMute?"Efectos recibidos: silenciados":"Efectos recibidos: activados";
   }});
+  var notifBtn=el("button",{type:"button",class:"btn primary full sm",style:"margin-top:6px",text:("Notification" in window && Notification.permission==="granted")?"🔔 Notificaciones: activadas":"🔔 Activar notificaciones (chat y llamadas)",onclick:function(){
+    requestNotifPerm();
+    setTimeout(function(){
+      notifBtn.textContent=("Notification" in window && Notification.permission==="granted")?"🔔 Notificaciones: activadas":"🔔 Activar notificaciones (chat y llamadas)";
+    },600);
+  }});
   var turnUrlInp=el("input",{type:"text",autocomplete:"off",value:DEV.turnUrl||"",placeholder:"turn:..."});
   var turnUserInp=el("input",{type:"text",autocomplete:"off",value:DEV.turnUser||""});
   var turnPassInp=el("input",{type:"password",autocomplete:"off",value:DEV.turnPass||""});
@@ -2590,6 +2724,7 @@ function openBackupModal(){
     el("h3",{text:"Chat en este celular"}),
     el("div",{class:"sub",style:"margin-bottom:8px",text:"Si los silencias, los efectos del otro celular no suenan ni se mueven; quedan en el chat con el botón Repetir."}),
     fxBtn,
+    notifBtn,
     el("h3",{style:"margin-top:12px",text:"Llamadas · servidor de apoyo (opcional)"}),
     el("div",{class:"sub",style:"margin-bottom:8px",text:"Solo si las llamadas no conectan con datos móviles. Las llamadas siempre van cifradas; este servidor solo retransmite datos ya cifrados. Se guarda en este celular y debe ponerse en los dos."}),
     el("label",{class:"field"},[el("span",{text:"Dirección TURN (ej. turn:servidor.com:3478)"}),turnUrlInp]),
