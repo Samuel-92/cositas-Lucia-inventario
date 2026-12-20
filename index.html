@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cositas de Lucía · Control (v21.5 Llamadas Pro)</title>
+<title>Cositas de Lucía · Control (v21.6 Final)</title>
 <meta name="claude:search" content="Control app for a small cookie business: stock by flavor, sales with promo packs, reservations, debts, expenses, payment QR sharing and a two-person chat with voice notes and emojis. Mobile layout with bottom tabs in pink and cream, with a dark mode. Similar to a simple inventory and point-of-sale tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -776,7 +776,7 @@ function saveLocal(skipCloud){
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var APP_VERSION="21.5";
+var APP_VERSION="21.6";
 var TITLE_BASE=document.title;
 var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxSeen:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
@@ -1292,7 +1292,7 @@ function onCallDoc(snap){
       try{
         var cn=new Notification(
           (CALL.video?"🎥 Videollamada entrante":"📞 Llamada entrante"),
-          {body:CALL.peer+" te está llamando en Cositas de Lucía",tag:"call-incoming",renotify:true,requireInteraction:true,vibrate:[600,250,600,250,600]}
+          {body:CALL.peer+" te está llamando · Toca para abrir y contestar",tag:"call-incoming",renotify:true,requireInteraction:true,vibrate:[600,250,600,250,600]}
         );
         cn.onclick=function(){try{window.focus();}catch(e){}if(CALL.ui)CALL.ui.root.scrollIntoView();cn.close();};
       }catch(e){}
@@ -1616,27 +1616,32 @@ function viewClientes(){
   box.appendChild(el("div",{class:"sectionhead"},[el("h2",{text:"Clientes y Mensajes"})]));
   var sales=S.moves.map(normalizeMove).filter(function(m){return m.kind==="venta"||m.kind==="promo";}).sort(byDateDesc).slice(0,15);
   if(sales.length){
-    var c=el("div",{class:"card"},[el("h2",{text:"Agradecer última compra"})]);
-    sales.forEach(function(m){
+    var saleItems=sales.map(function(m){
       var prod=m.kind==="promo"?groupNames(m.productIds):m.qty+" × "+pname(m.productId);
-      c.appendChild(el("div",{class:"list"},[
+      return el("div",{class:"list"},[
         el("div",{class:"item"},[
           el("span",null,[el("b",{text:(m.clientName||"Sin nombre")+" · "+money(saleTotal(m))}),el("div",{class:"sub",text:prod+" · "+fmtDate(m.date)})]),
           el("button",{type:"button",class:"btn soft sm",text:"Enviar msn",onclick:function(){waMessageSheet(m.clientName||"",m.clientPhone||"",prod);}})
         ])
-      ]));
+      ]);
     });
-    box.appendChild(c);
+    box.appendChild(el("details",{class:"acc",open:"open"},[
+      el("summary",null,[el("span",{text:"Agradecer última compra ("+sales.length+")"}),el("span",{class:"pill pink",text:"Desplegar / Ocultar"})]),
+      el("div",{class:"acc-body"},saleItems)
+    ]));
   }
-  var dc=el("div",{class:"card"},[el("h2",{text:"Agenda guardada ("+S.clients.length+")"})]);
-  if(!S.clients.length)dc.appendChild(el("div",{class:"sub",text:"Aún no hay clientes guardados."}));
+  var clientBody=[];
+  if(!S.clients.length)clientBody.push(el("div",{class:"sub",style:"padding:8px 0",text:"Aún no hay clientes guardados."}));
   S.clients.slice().sort(function(a,b){return (a.name||"").localeCompare(b.name||"","es");}).forEach(function(cl){
-    dc.appendChild(el("div",{class:"row",style:"padding:8px 0;border-top:1px solid var(--line)"},[
+    clientBody.push(el("div",{class:"row",style:"padding:8px 0;border-top:1px solid var(--line)"},[
       el("span",null,[el("b",{text:cl.name}),el("div",{class:"sub",text:cl.phone})]),
       el("button",{type:"button",class:"btn sm soft",text:"Mensaje",onclick:function(){waMessageSheet(cl.name,cl.phone,"tus alfajores");}})
     ]));
   });
-  box.appendChild(dc);
+  box.appendChild(el("details",{class:"acc"},[
+    el("summary",null,[el("span",{text:"Agenda guardada ("+S.clients.length+")"}),el("span",{class:"pill caramel",text:"Desplegar / Ocultar"})]),
+    el("div",{class:"acc-body"},clientBody)
+  ]));
   return box;
 }
 
@@ -1646,7 +1651,7 @@ function viewQR(){
   var prev=el("div",{class:"qr-preview"},[q.image?el("img",{src:q.image,alt:"Código QR de pago"}):el("div",{class:"sub",style:"padding:24px 8px",text:"Aún no has cargado la imagen de tu QR. Toca Editar datos para subirla."})]);
   var waPhoneInp=el("input",{type:"tel",placeholder:"Número WhatsApp (ej. 3001234567)",value:(S.settings&&S.settings.lastQrPhone)||"",inputmode:"tel"});
   function buildShareText(){
-    return "Datos de pago Cositas de Lucía 💖\nBanco: "+(q.bank||"")+"\nTitular: "+(q.holder||"")+"\nLlave / Cuenta: "+(q.key||"Sin llave registrada");
+    return "¡Muchas gracias por tu compra! 💖 Aquí tienes los datos de pago de Cositas de Lucía 🍪:\nBanco: "+(q.bank||"")+"\nTitular: "+(q.holder||"")+"\nLlave / Cuenta: "+(q.key||"Sin llave registrada");
   }
   function copyTextFallback(txt,msg){
     var copied=false;
@@ -1680,7 +1685,20 @@ function viewQR(){
   var qrFile=q.image?dataUrlToFile(q.image,"qr-pago-cositas-lucia"):null;
   var canShareImg=!!(qrFile&&navigator.canShare&&navigator.share&&navigator.canShare({files:[qrFile]}));
   var shareImgBtn=canShareImg?el("button",{type:"button",class:"btn primary sm",text:"Compartir imagen QR",onclick:function(){
-    navigator.share({files:[qrFile],title:"Datos de pago · Cositas de Lucía",text:buildShareText()}).catch(function(err){
+    var raw=waPhoneInp.value.trim();
+    var norm=normalizePhone(raw);
+    if(raw&&norm.length<10){banner("Número inválido. Usa 10 dígitos, ej. 3001234567.");return;}
+    if(S.settings)S.settings.lastQrPhone=raw;
+    saveLocal(true);
+    var txt=buildShareText();
+    navigator.share({files:[qrFile],title:"Datos de pago · Cositas de Lucía",text:txt}).then(function(){
+      if(norm){
+        var a=document.createElement("a");
+        a.href="https://wa.me/"+norm+"?text="+encodeURIComponent(txt);
+        a.target="_blank";a.rel="noopener noreferrer";
+        document.body.appendChild(a);a.click();document.body.removeChild(a);
+      }
+    }).catch(function(err){
       if(err&&err.name!=="AbortError")banner("No se pudo abrir el menú de compartir.");
     });
   }}):null;
