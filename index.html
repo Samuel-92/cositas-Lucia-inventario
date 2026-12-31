@@ -868,7 +868,7 @@ function saveLocal(skipCloud){
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var APP_VERSION="31";
+var APP_VERSION="32";
 var TITLE_BASE=document.title;
 var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxSeen:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
@@ -1504,6 +1504,7 @@ function catalogoPublico(){
   return {
     whatsapp:normalizePhone((S.settings&&S.settings.waPedidos)||""),
     sinEntrega:diasSinEntrega(),
+    correos:clavesCorreo(),
     productos:stats().list.filter(function(r){return !r.p.oculto;}).map(function(r){
       return {id:r.p.id,nombre:r.p.name,precio:Number(r.p.price)||0,disponibles:Math.max(0,r.avail),
         imagen:/^data:image\/(png|jpe?g|webp);base64,/.test(r.p.image||"")?r.p.image:""};
@@ -1596,6 +1597,26 @@ function errPedido(e){
   if(e&&e.code==="permission-denied")return MSG_REGLAS;
   return "No se pudo completar. Revisa tu internet e inténtalo de nuevo.";
 }
+/* Código y comprobante de venta para el cliente */
+function codigoDe(m){return m.codigo||String(m.id||"").replace(/[^a-z0-9]/gi,"").slice(0,4).toUpperCase();}
+function comprobanteSheet(m,recien){
+  var g=m.codigo?S.moves.filter(function(x){return x.codigo===m.codigo&&x.kind!=="produccion"&&(x.clientName||"")===(m.clientName||"");}).map(normalizeMove):[normalizeMove(m)];
+  var c={},tot=0,debe=0;
+  g.forEach(function(x){var k=extractMoveUnitCounts(x);Object.keys(k).forEach(function(i){c[i]=(c[i]||0)+k[i];});tot+=saleTotal(x);if(x.payMethod==="debe")debe+=debtLeft(x);});
+  var f=g[0]||normalizeMove(m),cod=codigoDe(m),pago={efectivo:"Efectivo",transferencia:"Nequi / Bre-B",mixto:"Efectivo y transferencia"}[f.payMethod];
+  var tel=el("input",{type:"tel",inputmode:"tel",id:"co_tel",value:f.clientPhone||"",placeholder:"Ej. 3001234567"}),txt=el("textarea",{id:"co_txt",style:"min-height:190px"}),w=el("div");
+  txt.value=["¡Hola"+(f.clientName?" "+f.clientName:"")+"! 💖 Tu compra en Cositas de Lucía quedó confirmada.","","Código: *"+cod+"*"].concat(Object.keys(c).map(function(i){return "• "+c[i]+" × "+pname(i);}),["Total: "+money(tot),debe?"Saldo pendiente: "+money(debe):pago?"Pago: "+pago:null,f.direccion?"Entrega: "+f.direccion:null,"","¡Gracias por tu compra! 🍪"]).filter(function(x){return x!==null;}).join("\n");
+  w.appendChild(el("div",{class:"modal-card",style:"text-align:center"},[el("div",{class:"sub",text:"Código de la venta"}),el("div",{id:"co_cod",style:"font-family:var(--display);font-size:42px;font-weight:700;letter-spacing:.06em;color:var(--accent)",text:cod}),el("div",{text:money(tot)+(f.clientName?" · "+f.clientName:"")})]));
+  w.appendChild(el("label",{class:"field"},[el("span",{text:"WhatsApp del cliente"}),tel]));
+  w.appendChild(el("label",{class:"field"},[el("span",{text:"Mensaje"}),txt]));
+  var a=el("a",{class:"btn primary full",id:"co_wa",target:"_blank",rel:"noopener",text:"Enviar por WhatsApp"});
+  function link(){a.href="https://wa.me/"+normalizePhone(tel.value)+"?text="+encodeURIComponent(txt.value);}
+  tel.addEventListener("input",link);txt.addEventListener("input",link);link();
+  a.addEventListener("click",function(ev){if(tel.value.trim()&&normalizePhone(tel.value).length<11){ev.preventDefault();banner("Número inválido. Usa 10 dígitos, ej. 3001234567.");}});
+  w.appendChild(a);
+  w.appendChild(el("button",{type:"button",class:"btn full",style:"margin-top:8px",text:recien?"Ahora no":"Cerrar",onclick:closeSheet}));
+  openSheet(recien?"Venta confirmada":"Comprobante de venta",w);
+}
 function confirmarPedido(id){
   var p=PED.list.find(function(x){return x.id===id;});if(!p)return;
   var v=armarVenta(p.items);
@@ -1609,7 +1630,7 @@ function confirmarPedido(id){
     sacarPedido(p.id).then(function(){
       var sueltos={};
       function mov(o){
-        S.moves.push(Object.assign({id:uid(),payMethod:f.payMethod,cashAmt:0,transferAmt:0,deliveryStatus:f.deliveryStatus,clientName:p.nombre,clientPhone:p.tel,direccion:p.dir,date:todayISO(),at:Date.now()},o));
+        S.moves.push(Object.assign({id:uid(),payMethod:f.payMethod,cashAmt:0,transferAmt:0,deliveryStatus:f.deliveryStatus,codigo:p.codigo,clientName:p.nombre,clientPhone:p.tel,direccion:p.dir,date:todayISO(),at:Date.now()},o));
       }
       v.grupos.forEach(function(g){
         if(!g.pm){g.u.forEach(function(x){sueltos[x.id]=(sueltos[x.id]||0)+1;});return;}
@@ -1623,6 +1644,7 @@ function confirmarPedido(id){
       if(p.tel)upsertClient(p.nombre,p.tel);
       PED.list=PED.list.filter(function(x){return x.id!==p.id;});
       saveLocal();render();banner("Venta confirmada ("+money(v.total)+" · "+p.nombre+") y descontada del inventario.");
+      var ult=S.moves.filter(function(x){return x.codigo===p.codigo;}).pop();if(ult)comprobanteSheet(ult,true);
     }).catch(function(e){banner(errPedido(e));});
     return null;
   }});
@@ -1634,6 +1656,23 @@ function descartarPedido(id){
     sacarPedido(p.id).then(function(){PED.list=PED.list.filter(function(x){return x.id!==p.id;});render();banner("Pedido de "+p.nombre+" descartado. El inventario no cambió.");}).catch(function(e){banner(errPedido(e));});
     return null;
   }});
+}
+  function dataUrlToFile(url,name){
+    try{
+      var parts=url.split(","),mime=(parts[0].match(/:(.*?);/)||[])[1]||"image/png";
+      var bin=atob(parts[1]),n=bin.length,u8=new Uint8Array(n);
+      while(n--)u8[n]=bin.charCodeAt(n);
+      return new File([u8],name+"."+(mime.split("/")[1]||"png").replace("jpeg","jpg"),{type:mime});
+    }catch(e){return null;}
+  }
+/* Envía al cliente el QR de pago con el total de su pedido. WhatsApp no deja adjuntar imágenes por enlace: se usa el menú de compartir. */
+function enviarQR(p,total){
+  var q=S.qr||{},file=q.image?dataUrlToFile(q.image,"qr-pago-cositas-lucia"):null;
+  if(!file&&!q.key){banner("Primero sube tu código QR en la pestaña Pagos QR.");return;}
+  var img=!!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}));
+  var txt="¡Hola "+p.nombre+"! 💖 Tu pedido "+p.codigo+" en Cositas de Lucía es de "+money(total)+".\n"+(img?"Paga con este código QR"+(q.key?" o con la llave "+q.key:""):q.key?"Paga con la llave "+q.key:"Ya te envío el código QR para pagar")+(q.holder?", a nombre de "+q.holder:"")+".\nCuando pagues, envíanos el comprobante.";
+  if(img)navigator.share({files:[file],text:txt}).catch(function(e){if(e&&e.name!=="AbortError")banner("No se pudo abrir el menú de compartir.");});
+  else window.open("https://wa.me/"+(p.tel||"")+"?text="+encodeURIComponent(txt),"_blank","noopener");
 }
 function pedidosBox(){
   var box=el("div",{style:"margin-bottom:18px"});
@@ -1657,11 +1696,27 @@ function pedidosBox(){
       el("div",{class:"actions"},[
         el("button",{type:"button",class:"btn good sm",text:"Confirmar venta",onclick:function(){confirmarPedido(p.id);}}),
         p.tel?el("a",{class:"btn soft sm",href:"https://wa.me/"+p.tel+"?text="+encodeURIComponent("¡Hola "+p.nombre+"! Recibimos tu pedido "+p.codigo+" en Cositas de Lucía: "+desc+" ("+money(v.total)+") 💖"),target:"_blank",rel:"noopener",text:"WhatsApp"}):null,
+        /nequi|bre-b|transfer/i.test(p.pago||"")?el("button",{type:"button",class:"btn soft sm",text:"Enviar QR",onclick:function(){enviarQR(p,v.total);}}):null,
         el("button",{type:"button",class:"btn danger sm",text:"Descartar",onclick:function(){descartarPedido(p.id);}})
       ])
     ]));
   });
   return box;
+}
+/* Avisos por correo: cada clave de web3forms.com es un alias público de un correo */
+function clavesCorreo(t){return (String(t===undefined?(S.settings&&S.settings.correos)||"":t).toLowerCase().match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)||[]).filter(function(k,i,a){return a.indexOf(k)===i;}).slice(0,2);}
+function correosForm(){
+  simpleForm("Avisos por correo",[{id:"cl",label:"Clave de avisos",value:clavesCorreo().join(" "),placeholder:"Pega aquí la clave que te llegó",note:"Entra a web3forms.com, escribe tu correo y te llega una clave. Pégala aquí. Si quieres avisar también a otra persona, pega las dos claves. Déjalo vacío para apagar los avisos."}],{submit:function(v){
+    var k=clavesCorreo(v.cl);
+    if(String(v.cl||"").trim()&&!k.length)return "Esa clave no está completa. Cópiala entera del correo que te llegó.";
+    S.settings.correos=k.join(" ");saveLocal();banner(k.length?"Avisos activados. Toca Probar para enviarte uno.":"Avisos por correo apagados.");return null;
+  }});
+}
+function probarCorreo(){
+  var k=clavesCorreo();banner("Enviando correo de prueba…");
+  Promise.all(k.map(function(x){
+    return fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({access_key:x,subject:"Prueba de avisos",from_name:"Cositas de Lucía",message:"Así te llegará el aviso cuando entre un pedido."})}).then(function(r){return r.json().then(function(j){return r.ok&&j.success;});}).catch(function(){return false;});
+  })).then(function(a){banner(a.every(Boolean)?"Correo de prueba enviado. Si no lo ves, mira en Spam.":"No se pudo enviar. Revisa la clave y tu internet.");});
 }
 function waPedidosForm(){
   simpleForm("WhatsApp de pedidos",[{id:"wa",label:"Número que recibe los pedidos",type:"tel",value:(S.settings&&S.settings.waPedidos)||"",placeholder:"3001234567",note:"Este número lo ven los clientes de tu página."}],{submit:function(v){
@@ -1706,6 +1761,7 @@ function paginaBox(){
     el("div",{class:"acc-body"},[
       el("div",{class:"sub",style:"margin:10px 0",text:PUB.msg||"Con la sesión iniciada, tus sabores, precios, promos y disponibles se envían solos a la página. Ventas, costos, deudas y clientes nunca se envían."}),
       el("div",{class:"row"},[el("span",{text:"WhatsApp de pedidos: "+(wa?"+"+wa:"sin configurar")}),el("button",{type:"button",class:"btn soft sm",text:wa?"Cambiar":"Configurar",onclick:waPedidosForm})]),
+      el("div",{class:"row",style:"margin-top:8px"},[el("span",{text:"Avisos por correo: "+(clavesCorreo().length?"activados":"apagados")}),el("span",{style:"display:flex;gap:6px"},[clavesCorreo().length?el("button",{type:"button",class:"btn soft sm",text:"Probar",onclick:probarCorreo}):null,el("button",{type:"button",class:"btn soft sm",text:clavesCorreo().length?"Cambiar":"Activar",onclick:correosForm})])]),
       el("h3",{style:"font-size:15px;margin:14px 0 4px",text:"Días de entrega"}),
       el("div",{class:"sub",style:"margin-bottom:8px",text:"Toca un día para quitarlo o ponerlo. En rojo no entregas y la página ofrece el siguiente."}),
       diasBox(),
@@ -2183,11 +2239,12 @@ function viewVentas(){
     var delivered=m.deliveryStatus!=="separado";
     return el("div",{class:"sale-card"},[
       el("div",{class:"row"},[el("b",{text:title}),el("b",{class:"num",text:money(saleTotal(m))})]),
-      el("div",{class:"sub",text:fmtDate(m.date)+(m.clientName?" · "+m.clientName:"")+" · "+pmTxt}),
+      el("div",{class:"sub",text:fmtDate(m.date)+(m.clientName?" · "+m.clientName:"")+" · "+pmTxt+" · "+codigoDe(m)}),
       m.direccion&&!delivered?el("div",{class:"sub",text:"🛵 Llevar a: "+m.direccion}):null,
       el("div",{class:"actions",style:"margin-top:6px"},[
         el("button",{type:"button",class:"btn sm "+(delivered?"good":"caramel"),text:delivered?"✓ Entregado":"⏳ Separado",onclick:function(){rawM.deliveryStatus=delivered?"separado":"entregado";saveLocal();render();}}),
         el("button",{type:"button",class:"btn sm",text:"Editar sabores / pago",onclick:function(){moveDetail(rawM);}})
+        ,el("button",{type:"button",class:"btn soft sm",text:"Comprobante",onclick:function(){comprobanteSheet(rawM);}})
       ])
     ]);
   }
@@ -2271,14 +2328,6 @@ function viewQR(){
     if(copied){banner(msg);return;}
     if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){banner(msg);}).catch(function(){banner(txt);});
     else banner(txt);
-  }
-  function dataUrlToFile(url,name){
-    try{
-      var parts=url.split(","),mime=(parts[0].match(/:(.*?);/)||[])[1]||"image/png";
-      var bin=atob(parts[1]),n=bin.length,u8=new Uint8Array(n);
-      while(n--)u8[n]=bin.charCodeAt(n);
-      return new File([u8],name+"."+(mime.split("/")[1]||"png").replace("jpeg","jpg"),{type:mime});
-    }catch(e){return null;}
   }
   /* Enlace real <a target=_blank>: evita bloqueos de window.open y no saca al usuario de la app */
   var waBtn=el("a",{class:"btn soft sm",href:"https://wa.me/?text="+encodeURIComponent(buildShareText()),target:"_blank",rel:"noopener noreferrer",text:"Enviar WA"});
@@ -2809,7 +2858,17 @@ function qrForm(){
   wrap.appendChild(el("button",{type:"button",class:"btn primary full",text:"Guardar datos QR",onclick:function(){
     q.bank=bInp.value.trim();q.holder=hInp.value.trim();q.key=kInp.value.trim();
     var file=fInp.files&&fInp.files[0];
-    if(file){var rd=new FileReader();rd.onload=function(ev){q.image=ev.target.result;saveLocal();closeSheet();render();};rd.readAsDataURL(file);}
+    if(file){
+      /* Reducida para que no pase el límite de tamaño de la nube; un QR se lee bien a 1000 px */
+      var rd=new FileReader();rd.onload=function(ev){
+        var img=new Image();img.onerror=function(){banner("No se pudo leer esa imagen. Prueba con una captura de pantalla.");};
+        img.onload=function(){
+          var k=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement("canvas"),x=c.getContext("2d");
+          c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+          S.qr=Object.assign({},S.qr,{bank:q.bank,holder:q.holder,key:q.key,image:c.toDataURL("image/jpeg",0.85)});saveLocal();closeSheet();render();banner("Datos de pago guardados.");
+        };img.src=ev.target.result;
+      };rd.readAsDataURL(file);
+    }
     else{saveLocal();closeSheet();render();}
   }}));
   if(q.image)wrap.appendChild(el("button",{type:"button",class:"btn danger full",style:"margin-top:8px",text:"Quitar imagen QR",onclick:function(){q.image="";saveLocal();closeSheet();render();}}));
@@ -3018,7 +3077,8 @@ function saleForm(pid,mode){
       });
       if(faltantes.length)return "Stock insuficiente: "+faltantes.join(", ")+".";
       if(v.clientPhone)upsertClient(v.clientName,v.clientPhone);
-      S.moves.push(rec);
+      rec.codigo=codigoDe(rec);S.moves.push(rec);
+      if(rec.clientPhone)setTimeout(function(){comprobanteSheet(rec,true);},0);
       saveLocal();
       banner("Venta registrada ("+money(totalVenta)+(v.clientName?" · "+v.clientName:"")+") y descontada del inventario.");
       return null;
