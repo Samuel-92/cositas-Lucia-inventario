@@ -868,7 +868,7 @@ function saveLocal(skipCloud){
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var APP_VERSION="33";
+var APP_VERSION="34";
 var TITLE_BASE=document.title;
 var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxSeen:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
@@ -1837,6 +1837,19 @@ var MEDIOS=[{v:"efectivo",l:"Efectivo del negocio"},{v:"transferencia",l:"Cuenta
 function movCaja(){return (S.settings&&Array.isArray(S.settings.caja))?S.settings.caja:[];}
 /* Diferencias halladas al contar la plata real. Van aparte de "caja" para que una versión vieja no las tome como retiros. */
 function ajustesCaja(){return (S.settings&&Array.isArray(S.settings.ajustes))?S.settings.ajustes:[];}
+var MINIMO=50; /* restos de redondeo menores a la moneda de $50 no cuentan */
+/* De qué inventario salió cada retiro de ganancia: el que se escogió o, si no se dijo, primero el más antiguo */
+function retirosPorLote(){
+  var ids=lotes().map(function(l){return l.id;}).concat(""),g={},sac={};
+  ids.forEach(function(id){g[id]=stats(id||undefined).t.util;sac[id]=0;});
+  var R=movCaja().filter(function(m){return m.tipo==="utilidad";}).sort(byDateDesc).reverse(),libres=[];
+  R.forEach(function(m){var a=Number(m.amount)||0;if(m.origen&&m.origen in sac)sac[m.origen]+=a;else libres.push(a);});
+  libres.forEach(function(a){
+    ids.forEach(function(id){var x=Math.min(a,Math.max(0,Math.round(g[id]-sac[id])));sac[id]+=x;a-=x;});
+    sac[""]+=a;
+  });
+  return sac;
+}
 function esCompra(e){return e.category===CAT_COMPRA;}
 function plata(){
   var c={ef:0,cta:0,sinAb:0,sinMedio:0,debe:0,util:0,rev:0,bolsillo:0,recup:0,retUtil:0,ajuste:0,inv:0,inv_n:0,lotes:[],faltaCompra:[]};
@@ -1859,30 +1872,30 @@ function plata(){
   ajustesCaja().forEach(function(x){c.ef+=Number(x.ef)||0;c.cta+=Number(x.cta)||0;c.ajuste+=(Number(x.ef)||0)+(Number(x.cta)||0);});
   c.tengo=c.ef+c.cta+c.sinAb-c.sinMedio;
   c.utilQueda=c.util-c.retUtil;
-  c.puede=Math.max(0,Math.floor(Math.min(c.utilQueda-c.debe,c.tengo)));
+  c.puede=Math.max(0,Math.min(Math.round(c.utilQueda-c.debe),Math.floor(c.tengo)));if(c.puede<MINIMO)c.puede=0;
   c.pendiente=Math.max(0,c.bolsillo-c.recup);
   /* Dónde está la ganancia que no has sacado */
   var q=Math.max(0,c.utilQueda);
   c.gDebe=Math.min(c.debe,q);
   var r=Math.max(0,q-c.gDebe-c.puede);
-  c.gMerc=Math.min(r,c.inv);c.gSin=r-c.gMerc<1?0:r-c.gMerc;if(!c.gSin)c.gMerc=r;
+  c.gMerc=Math.min(r,c.inv);c.gSin=r-c.gMerc<MINIMO?0:r-c.gMerc;if(!c.gSin)c.gMerc=r;
   return c;
 }
 /* Cada inventario en orden, con lo que entró y salió de la caja mientras estuvo abierto. El último saldo es "Tienes ahora". */
 function camino(){
-  var L=lotes(),sal=0,ps=L.map(function(l){return {id:l.id,l:l};}).concat({id:"",l:loteActual()});
+  var L=lotes(),sal=0,real=0,sac=retirosPorLote(),ps=L.map(function(l){return {id:l.id,l:l};}).concat({id:"",l:loteActual()});
   function de(f){for(var i=0;i<L.length;i++)if(f&&L[i].hasta&&f<L[i].hasta)return i;return L.length;}
-  ps.forEach(function(p){p.t=stats(p.id||undefined).t;p.n=llegadas(p.id).n;p.compras=[];p.otros=0;p.otrosB=0;p.ap=0;p.ret=0;p.rec=0;p.aj=0;p.apAntes=0;});
+  ps.forEach(function(p){p.t=stats(p.id||undefined).t;p.n=llegadas(p.id).n;p.compras=[];p.otros=0;p.otrosB=0;p.ap=0;p.ret=sac[p.id];p.retFecha=0;p.rec=0;p.aj=0;p.apAntes=0;});
   ps.forEach(function(p){S.expenses.forEach(function(e){if(!enLote(e,p.id))return;if(esCompra(e))p.compras.push(e);else if(e.medio==="bolsillo")p.otrosB+=Number(e.amount)||0;else p.otros+=Number(e.amount)||0;});});
   movCaja().forEach(function(m){
     var p=ps[de(m.date)],a=Number(m.amount)||0;
-    if(m.tipo==="aporte"){p.ap+=a;if(!p.compras.length||!m.date||m.date<=(p.compras[0].date||m.date))p.apAntes+=a;}else if(m.tipo==="inversion")p.rec+=a;else p.ret+=a;
+    if(m.tipo==="aporte"){p.ap+=a;if(!p.compras.length||!m.date||m.date<=(p.compras[0].date||m.date))p.apAntes+=a;}else if(m.tipo==="inversion")p.rec+=a;else p.retFecha+=a;
   });
   ajustesCaja().forEach(function(x){ps[de(x.date)].aj+=(Number(x.ef)||0)+(Number(x.cta)||0);});
   ps.forEach(function(p){
-    p.antes=sal;p.cobro=p.t.cash+p.t.transfer+p.t.sinClas;
+    p.antes=sal;p.antesReal=real;p.cobro=p.t.cash+p.t.transfer+p.t.sinClas;
     p.pagoCaja=p.compras.reduce(function(a,e){return a+(e.medio==="bolsillo"?0:Number(e.amount)||0);},0);
-    sal+=p.ap+p.cobro-p.pagoCaja-p.otros-p.ret-p.rec+p.aj;p.queda=sal;
+    var mov=p.ap+p.cobro-p.pagoCaja-p.otros-p.rec+p.aj;sal+=mov-p.ret;real+=mov-p.retFecha;p.queda=sal;
   });
   return ps;
 }
@@ -1910,10 +1923,10 @@ function auditoria(c,ps){
   ps.forEach(function(p,i){
     var nom=p.l.nombre;
     /* Compra pagada con la caja cuando la caja no tenía con qué */
-    var falta=Math.round(p.pagoCaja-p.antes-p.apAntes),e=p.compras.filter(function(x){return x.medio==="efectivo"||x.medio==="transferencia";})[0];
+    var falta=Math.round(p.pagoCaja-p.antesReal-p.apAntes),e=p.compras.filter(function(x){return x.medio==="efectivo"||x.medio==="transferencia";})[0];
     if(!pend&&e&&falta>0&&!e.okCaja&&p.compras.every(function(x){return x.medio;})){
       pend=true;var toda=falta>=e.amount-1,a=Math.min(falta,e.amount);
-      out.push({t:"¿De dónde salieron "+money(a)+" para comprar "+nom+"?",d:toda?"La compra dice que se pagó con plata del negocio, pero en ese momento la caja estaba en cero.":"La compra costó "+money(p.pagoCaja)+" y la caja tenía "+money(Math.max(0,p.antes+p.apAntes))+".",bs:[
+      out.push({t:"¿De dónde salieron "+money(a)+" para comprar "+nom+"?",d:toda?"La compra dice que se pagó con plata del negocio, pero en ese momento la caja estaba en cero.":"La compra costó "+money(p.pagoCaja)+" y la caja tenía "+money(Math.max(0,p.antesReal+p.apAntes))+".",bs:[
         {b:"Los puse de mi bolsillo",f:function(){
           if(toda)vivo(S.expenses,e).medio="bolsillo";
           else S.settings.caja=movCaja().concat({id:uid(),tipo:"aporte",amount:a,medio:e.medio,note:"Para comprar "+nom,date:e.date||todayISO(),at:Date.now()});
@@ -1934,14 +1947,14 @@ function auditoria(c,ps){
 /* Por qué no puede sacar más, en una frase */
 function porQue(c){
   if(c.util<=0)return "Todavía no hay ganancia: lo vendido no ha cubierto lo que costaron los alfajores y los gastos.";
-  if(c.utilQueda<1)return "Ya retiraste toda tu ganancia.";
-  var x=[];if(c.gMerc>=1)x.push(money(c.gMerc)+" los usaste para comprar los alfajores que tienes por vender");if(c.gDebe>=1)x.push(money(c.gDebe)+" te los deben");
-  if(c.gSin>=1)x.push(money(c.gSin)+" no aparecen en la caja");
+  if(c.utilQueda<MINIMO)return "Ya retiraste toda tu ganancia.";
+  var x=[];if(c.gMerc>=MINIMO)x.push(money(c.gMerc)+" los usaste para comprar los alfajores que tienes por vender");if(c.gDebe>=MINIMO)x.push(money(c.gDebe)+" te los deben");
+  if(c.gSin>=MINIMO)x.push(money(c.gSin)+" no aparecen en la caja");
   return x.length?"De tu ganancia, "+x.join(" y ")+".":"";
 }
 function cajaForm(tipo,m,de){
   var c=plata(),ret=tipo!=="aporte",l=de?loteDe(de):null,sug=c.puede,pq=porQue(c);
-  if(l)sug=Math.min(sug,Math.max(0,Math.floor(ganDe(de).queda)));
+  if(l)sug=Math.min(sug,Math.max(0,Math.round(ganDe(de).queda)));
   var f=[];
   if(ret)f.push({id:"tipo",label:"¿Qué estás retirando?",type:"select",options:[{v:"utilidad",l:"Ganancia"},{v:"inversion",l:"Lo que puse de mi bolsillo"}],value:m?m.tipo:tipo});
   f.push({id:"amount",label:"Valor (COP)",type:"number",value:m?m.amount:(ret&&sug&&tipo==="utilidad"?sug:""),note:ret?"Ganancia que puedes retirar hoy: "+money(c.puede)+". "+(c.puede?"Puedes escribir menos. ":"")+pq:"Plata tuya que metes al negocio."});
@@ -1970,7 +1983,7 @@ function cajaForm(tipo,m,de){
   },extra:m?[el("button",{type:"button",class:"btn danger full",style:"margin-top:6px",text:"Eliminar movimiento",onclick:function(){S.settings.caja=movCaja().filter(function(x){return x.id!==m.id;});saveLocal();closeSheet();render();banner("Movimiento eliminado. La caja se ajustó.");}})]:[]});
 }
 function ganDe(id){
-  var g=stats(id||undefined).t.util,r=movCaja().reduce(function(a,m){return a+(id&&m.origen===id&&m.tipo==="utilidad"?Number(m.amount)||0:0);},0);
+  var g=stats(id||undefined).t.util,r=retirosPorLote()[id||""]||0;
   return {gano:g,sacado:r,queda:g-r};
 }
 /* El usuario cuenta la plata real; la app guarda solo la diferencia */
@@ -2031,11 +2044,11 @@ function viewPlata(){
     a.appendChild(el("div",{class:"num",style:"font-family:var(--display);font-size:30px;font-weight:700;line-height:1.15",text:money(c.util)}));
     a.appendChild(el("div",{class:"sub",style:"margin-bottom:12px",text:"Lo que has ganado en total. Hoy está así:"}));
     var seg=[["Puedes retirar hoy",c.puede,"var(--good)"],["Está en alfajores por vender",c.gMerc,"var(--caramel)"],["Te la deben",c.gDebe,"var(--warn)"],["Ya la retiraste",Math.min(c.retUtil,c.util),"var(--muted)"],["No aparece en la caja",c.gSin,"var(--bad)"]];
-    a.appendChild(el("div",{"aria-hidden":"true",style:"display:flex;gap:2px;height:16px;border-radius:99px;overflow:hidden;margin-bottom:8px"},seg.filter(function(s){return s[1]>=1;}).map(function(s){return el("i",{style:"flex:"+Math.round(s[1])+" 1 0;min-width:5px;background:"+s[2]});})));
-    seg.forEach(function(s,i){if(i&&s[1]<1)return;a.appendChild(el("div",{class:"row",style:"padding:6px 0"},[el("span",{style:"display:flex;align-items:center;gap:8px;"+(i?"":"font-weight:700")},[el("i",{"aria-hidden":"true",style:"width:12px;height:12px;border-radius:4px;flex:none;background:"+s[2]}),el("span",{text:s[0]})]),el(i?"span":"b",{class:"num"+(i?"":" good"),style:"white-space:nowrap",text:money(s[1])})]));});
-    if(c.gMerc>=1)a.appendChild(el("div",{class:"sub",style:"margin-top:4px",text:"La ganancia que usaste para comprar más alfajores vuelve a la caja a medida que los vendes."}));
+    a.appendChild(el("div",{"aria-hidden":"true",style:"display:flex;gap:2px;height:16px;border-radius:99px;overflow:hidden;margin-bottom:8px"},seg.filter(function(s){return s[1]>=MINIMO;}).map(function(s){return el("i",{style:"flex:"+Math.round(s[1])+" 1 0;min-width:5px;background:"+s[2]});})));
+    seg.forEach(function(s,i){if(i&&s[1]<MINIMO)return;a.appendChild(el("div",{class:"row",style:"padding:6px 0"},[el("span",{style:"display:flex;align-items:center;gap:8px;"+(i?"":"font-weight:700")},[el("i",{"aria-hidden":"true",style:"width:12px;height:12px;border-radius:4px;flex:none;background:"+s[2]}),el("span",{text:s[0]})]),el(i?"span":"b",{class:"num"+(i?"":" good"),style:"white-space:nowrap",text:money(s[1])})]));});
+    if(c.gMerc>=MINIMO)a.appendChild(el("div",{class:"sub",style:"margin-top:4px",text:"La ganancia que usaste para comprar más alfajores vuelve a la caja a medida que los vendes."}));
   }
-  a.appendChild(el("div",{class:"actions",style:"margin-top:10px"},[el("button",{type:"button",class:"btn primary",text:"Retirar plata",onclick:function(){cajaForm("utilidad");}}),el("button",{type:"button",class:"btn",text:"Meter plata",onclick:function(){cajaForm("aporte");}})]));
+  a.appendChild(el("div",{class:"actions",style:"margin-top:10px"},[c.puede?el("button",{type:"button",class:"btn primary",text:"Retirar plata",onclick:function(){cajaForm("utilidad");}}):null,el("button",{type:"button",class:"btn",text:"Meter plata",onclick:function(){cajaForm("aporte");}})]));
   box.appendChild(a);
 
   /* El camino de la plata, inventario por inventario */
@@ -2051,14 +2064,15 @@ function viewPlata(){
     if(p.otros)k.appendChild(li("Otros gastos",p.otros,"-"));
     if(p.otrosB)k.appendChild(li("Gastos que pagaste de tu bolsillo",p.otrosB,"n"));
     if(p.rec)k.appendChild(li("Recuperaste lo que pusiste",p.rec,"-"));
-    if(p.ret)k.appendChild(li("Retiraste ganancia",p.ret,"-"));
+    if(p.ret)k.appendChild(li(act?"Retiraste ganancia":"Retiraste la ganancia",p.ret,"-"));
     if(p.aj)k.appendChild(li("Diferencia al contar",Math.abs(p.aj),p.aj>0?"+":"-"));
     k.appendChild(fila(act?"Plata del negocio ahora":"Quedó en la caja",conSigno(p.queda),{b:1,top:1}));
     var g=ganDe(p.id),kids=[el("div",{class:"row"},[el("b",{text:act?"Ganancia hasta hoy":"Ganancia"}),el("b",{class:"num",style:"font-size:18px",text:conSigno(t.util)})]),
-      el("div",{class:"sub",text:"Vendiste "+NUM.format(t.sold)+" por "+money(t.rev)+" y te costaron "+money(t.cogs)+(t.otros?", con "+money(t.otros)+" en otros gastos":"")+(t.perdida?". Faltaron alfajores por "+money(t.perdida):"")+"."+(t.debt?" Te deben "+money(t.debt)+".":"")+(g.sacado?" Ya retiraste "+money(g.sacado)+".":"")})];
+      el("div",{class:"sub",text:"Vendiste "+NUM.format(t.sold)+" por "+money(t.rev)+" y te costaron "+money(t.cogs)+(t.otros?", con "+money(t.otros)+" en otros gastos":"")+(t.perdida?". Faltaron alfajores por "+money(t.perdida):"")+"."+(t.debt?" Te deben "+money(t.debt)+".":"")})];
     if(act&&t.avail>0)kids.push(el("div",{class:"sub",text:"Te quedan "+NUM.format(t.avail)+" por vender, que costaron "+money(t.invValue)+"."}));
     var bs=[];
-    if(!act&&g.queda>=1)bs.push(el("button",{type:"button",class:"btn good sm",text:"Retirar esta ganancia",onclick:function(){cajaForm("utilidad",null,p.id);}}));
+    if(g.sacado>=MINIMO)kids.push(el("div",{class:"good",style:"font-weight:700;margin-top:6px",text:g.queda<MINIMO?"✓ Ya la retiraste":"Ya retiraste "+money(g.sacado)+". Te quedan "+money(g.queda)+"."}));
+    if(!act&&g.queda>=MINIMO&&c.puede)bs.push(el("button",{type:"button",class:"btn good sm",text:g.sacado>=MINIMO?"Retirar lo que queda":"Retirar esta ganancia",onclick:function(){cajaForm("utilidad",null,p.id);}}));
     if(!act)bs.push(el("button",{type:"button",class:"btn sm",text:"Ver detalle",onclick:function(){detalleLote(p.id);}}));
     if(bs.length)kids.push(el("div",{class:"actions",style:"margin-top:8px"},bs));
     k.appendChild(el("div",{class:"modal-card",style:"margin:10px 0 0"},kids));
