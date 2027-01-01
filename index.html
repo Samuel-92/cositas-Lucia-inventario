@@ -868,7 +868,7 @@ function saveLocal(skipCloud){
 }
 /* ---------- Datos propios de ESTE dispositivo (no se sincronizan) ---------- */
 var KEY_DEV="cositas_lucia_device_v1";
-var APP_VERSION="32";
+var APP_VERSION="33";
 var TITLE_BASE=document.title;
 var DEV={id:"",name:"",chatClearedAt:0,chatSeenAt:null,fxSeenAt:null,fxSeen:null,fxMute:false,lastRemoteAt:0,turnUrl:"",turnUser:"",turnPass:"",pwHash:"",pwSalt:""};
 function loadDev(){
@@ -1832,20 +1832,21 @@ function viewReservas(){
   return box;
 }
 
-/* ---------- Mi plata: caja en vivo, inversión y retiros ---------- */
+/* ---------- Mi plata: caja en vivo, ganancia y camino de la plata ---------- */
 var MEDIOS=[{v:"efectivo",l:"Efectivo del negocio"},{v:"transferencia",l:"Cuenta del negocio (Nequi / Bre-B)"},{v:"bolsillo",l:"De mi bolsillo"}];
 function movCaja(){return (S.settings&&Array.isArray(S.settings.caja))?S.settings.caja:[];}
+/* Diferencias halladas al contar la plata real. Van aparte de "caja" para que una versión vieja no las tome como retiros. */
+function ajustesCaja(){return (S.settings&&Array.isArray(S.settings.ajustes))?S.settings.ajustes:[];}
+function esCompra(e){return e.category===CAT_COMPRA;}
 function plata(){
-  var c={ef:0,cta:0,sinAb:0,sinMedio:0,debe:0,util:0,rev:0,bolsillo:0,recup:0,retUtil:0,inv:0,inv_n:0,lotes:[],faltaCompra:[]};
+  var c={ef:0,cta:0,sinAb:0,sinMedio:0,debe:0,util:0,rev:0,bolsillo:0,recup:0,retUtil:0,ajuste:0,inv:0,inv_n:0,lotes:[],faltaCompra:[]};
   [null].concat(lotes().map(function(l){return l.id;})).forEach(function(id){
     var t=stats(id).t,l=id?loteDe(id):loteActual();
     c.ef+=t.cash;c.cta+=t.transfer;c.sinAb+=t.sinClas;c.debe+=t.debt;c.util+=t.util;c.rev+=t.rev;
     if(!id){c.inv=t.invValue;c.inv_n=t.avail;}
     if(t.prod||t.sold||t.exp)c.lotes.push({id:id,nombre:l.nombre,t:t});
-    var llegaron=0;
-    S.moves.forEach(function(m){if(enLote(m,id)&&m.kind==="produccion"&&!/^(Viene de|Ajuste autom)/.test(m.note||""))llegaron+=Number(m.qty)||0;});
-    var vendCost=t.sold?t.cogs/t.sold:(t.avail>0?t.invValue/t.avail:0);
-    if(llegaron>0&&!t.compra)c.faltaCompra.push({id:id,nombre:l.nombre,n:llegaron,valor:Math.round(llegaron*vendCost)});
+    var n=llegadas(id).n,vendCost=t.sold?t.cogs/t.sold:(t.avail>0?t.invValue/t.avail:0);
+    if(n>0&&!t.compra)c.faltaCompra.push({id:id,nombre:l.nombre,n:n,valor:Math.round(n*vendCost)});
   });
   S.expenses.forEach(function(e){
     var a=Number(e.amount)||0;
@@ -1855,35 +1856,149 @@ function plata(){
     var a=Number(m.amount)||0,k=m.medio==="transferencia"?"cta":"ef";
     if(m.tipo==="aporte"){c.bolsillo+=a;c[k]+=a;}else{c[k]-=a;if(m.tipo==="inversion")c.recup+=a;else c.retUtil+=a;}
   });
+  ajustesCaja().forEach(function(x){c.ef+=Number(x.ef)||0;c.cta+=Number(x.cta)||0;c.ajuste+=(Number(x.ef)||0)+(Number(x.cta)||0);});
   c.tengo=c.ef+c.cta+c.sinAb-c.sinMedio;
   c.utilQueda=c.util-c.retUtil;
   c.puede=Math.max(0,Math.floor(Math.min(c.utilQueda-c.debe,c.tengo)));
   c.pendiente=Math.max(0,c.bolsillo-c.recup);
+  /* Dónde está la ganancia que no has sacado */
+  var q=Math.max(0,c.utilQueda);
+  c.gDebe=Math.min(c.debe,q);
+  var r=Math.max(0,q-c.gDebe-c.puede);
+  c.gMerc=Math.min(r,c.inv);c.gSin=r-c.gMerc<1?0:r-c.gMerc;if(!c.gSin)c.gMerc=r;
   return c;
 }
-function cajaForm(tipo,m){
-  var c=plata(),ret=tipo!=="aporte";
+/* Cada inventario en orden, con lo que entró y salió de la caja mientras estuvo abierto. El último saldo es "Tienes ahora". */
+function camino(){
+  var L=lotes(),sal=0,ps=L.map(function(l){return {id:l.id,l:l};}).concat({id:"",l:loteActual()});
+  function de(f){for(var i=0;i<L.length;i++)if(f&&L[i].hasta&&f<L[i].hasta)return i;return L.length;}
+  ps.forEach(function(p){p.t=stats(p.id||undefined).t;p.n=llegadas(p.id).n;p.compras=[];p.otros=0;p.otrosB=0;p.ap=0;p.ret=0;p.rec=0;p.aj=0;p.apAntes=0;});
+  ps.forEach(function(p){S.expenses.forEach(function(e){if(!enLote(e,p.id))return;if(esCompra(e))p.compras.push(e);else if(e.medio==="bolsillo")p.otrosB+=Number(e.amount)||0;else p.otros+=Number(e.amount)||0;});});
+  movCaja().forEach(function(m){
+    var p=ps[de(m.date)],a=Number(m.amount)||0;
+    if(m.tipo==="aporte"){p.ap+=a;if(!p.compras.length||!m.date||m.date<=(p.compras[0].date||m.date))p.apAntes+=a;}else if(m.tipo==="inversion")p.rec+=a;else p.ret+=a;
+  });
+  ajustesCaja().forEach(function(x){ps[de(x.date)].aj+=(Number(x.ef)||0)+(Number(x.cta)||0);});
+  ps.forEach(function(p){
+    p.antes=sal;p.cobro=p.t.cash+p.t.transfer+p.t.sinClas;
+    p.pagoCaja=p.compras.reduce(function(a,e){return a+(e.medio==="bolsillo"?0:Number(e.amount)||0);},0);
+    sal+=p.ap+p.cobro-p.pagoCaja-p.otros-p.ret-p.rec+p.aj;p.queda=sal;
+  });
+  return ps;
+}
+/* Cosas que hacen que la caja no coincida con la realidad, cada una con su arreglo */
+function auditoria(c,ps){
+  var out=[];
+  function guarda(t){saveLocal();logEvent(t);render();}
+  c.faltaCompra.forEach(function(x){
+    /* ¿La compra quedó anotada en el inventario anterior? */
+    var i=ps.map(function(p){return p.id;}).indexOf(x.id||""),ant=i>0?ps[i-1]:null,bs=[];
+    if(ant&&ant.compras.length>1)ant.compras.slice().sort(function(a,b){return (a.date||"").localeCompare(b.date||"")||(a.at||0)-(b.at||0);}).slice(1).forEach(function(e){bs.push({b:"Es «"+e.concept+"» de "+money(e.amount),f:function(){var v=vivo(S.expenses,e);if(x.id)v.lote=x.id;else delete v.lote;guarda("Compra pasada a "+x.nombre);}});});
+    out.push({t:"No aparece la compra de "+x.nombre,d:"Llegaron "+x.n+" alfajores, unos "+money(x.valor)+(bs.length?". En "+ant.l.nombre+" hay "+ant.compras.length+" compras anotadas: ¿una es esta?":". Si no la anotas, parece que tienes más plata de la real."),bs:bs.concat({b:"Anotar la compra",f:function(){
+      simpleForm("Compra de "+x.nombre,[{id:"a",label:"Cuánto pagaste en total (COP)",type:"number",value:x.valor||""},{id:"m",label:"¿De dónde salió la plata?",type:"select",options:MEDIOS,value:i>0?"efectivo":"bolsillo"},{id:"d",label:"Fecha",type:"date",value:(x.id?loteDe(x.id).desde:loteActual().desde)||todayISO()}],{submit:function(v){
+        if(!posInt(v.a))return "Escribe un valor entero mayor a 0.";
+        var e={id:uid(),concept:"Compra de "+x.nombre,category:CAT_COMPRA,amount:v.a,medio:v.m,date:v.d||todayISO(),at:Date.now()};if(x.id)e.lote=x.id;
+        S.expenses.push(e);saveLocal();return null;
+      }});
+    }})});
+  });
+  S.expenses.filter(function(e){return !e.medio;}).sort(function(a,b){return b.amount-a.amount;}).slice(0,3).forEach(function(e){
+    out.push({t:"¿De dónde salió la plata de «"+e.concept+"» ("+money(e.amount)+")?",bs:MEDIOS.map(function(m){return {b:m.v==="bolsillo"?"Mi bolsillo":m.v==="efectivo"?"Efectivo":"Cuenta",f:function(){vivo(S.expenses,e).medio=m.v;saveLocal();render();}};})});
+  });
+  /* Una sola pregunta a la vez: la respuesta a la primera cambia las siguientes */
+  var pend=out.length>0;
+  ps.forEach(function(p,i){
+    var nom=p.l.nombre;
+    /* Compra pagada con la caja cuando la caja no tenía con qué */
+    var falta=Math.round(p.pagoCaja-p.antes-p.apAntes),e=p.compras.filter(function(x){return x.medio==="efectivo"||x.medio==="transferencia";})[0];
+    if(!pend&&e&&falta>0&&!e.okCaja&&p.compras.every(function(x){return x.medio;})){
+      pend=true;var toda=falta>=e.amount-1,a=Math.min(falta,e.amount);
+      out.push({t:"¿De dónde salieron "+money(a)+" para comprar "+nom+"?",d:toda?"La compra dice que se pagó con plata del negocio, pero en ese momento la caja estaba en cero.":"La compra costó "+money(p.pagoCaja)+" y la caja tenía "+money(Math.max(0,p.antes+p.apAntes))+".",bs:[
+        {b:"Los puse de mi bolsillo",f:function(){
+          if(toda)vivo(S.expenses,e).medio="bolsillo";
+          else S.settings.caja=movCaja().concat({id:uid(),tipo:"aporte",amount:a,medio:e.medio,note:"Para comprar "+nom,date:e.date||todayISO(),at:Date.now()});
+          guarda("Compra de "+nom+": "+money(a)+" del bolsillo");banner("Listo: "+money(a)+" salieron de tu bolsillo.");}},
+        {b:"Los pagué después, con las ventas",f:function(){vivo(S.expenses,e).okCaja=true;guarda("Compra de "+nom+" pagada con ventas");}}]});
+    }
+    if(p.compras.length>1&&p.n){
+      var tot=p.compras.reduce(function(s,x){return s+(Number(x.amount)||0);},0),uni=p.t.sold?p.t.cogs/p.t.sold:costoDe(p.id);
+      if(uni&&tot/p.n>uni*1.3&&!c.faltaCompra.length)out.push({t:nom+" tiene "+p.compras.length+" compras anotadas",d:"Suman "+money(tot)+" por "+p.n+" alfajores. Si una está repetida, ábrela y elimínala.",bs:p.compras.map(function(x){return {b:x.concept+" · "+money(x.amount),f:function(){expenseForm(x.id);}};})});
+    }
+    var r=revisar(p.id).length;
+    if(r&&!c.faltaCompra.length)out.push({t:nom+" tiene "+r+(r===1?" dato por revisar":" datos por revisar"),d:"Puede estar cambiando la ganancia.",bs:[{b:"Ver cuáles",f:function(){if(p.id)detalleLote(p.id);else{activeTab="resumen";render();document.getElementById("main").scrollTop=0;}}}]});
+  });
+  if(!c.sinMedio&&c.cta<0!==c.ef<0&&c.tengo>=0)out.push({t:(c.ef<0?"El efectivo":"La cuenta")+" sale en negativo",d:"El total está bien, pero la plata aparece en el lugar equivocado. Cuenta lo que tienes y queda arreglado.",bs:[{b:"Contar mi plata",f:contarForm}]});
+  if(c.tengo<0&&!c.sinMedio&&!out.length)out.push({t:"La caja sale en negativo",d:"Salió más plata de la que entró. Revisa si algún gasto fue de tu bolsillo, o cuenta lo que tienes.",bs:[{b:"Contar mi plata",f:contarForm}]});
+  return out;
+}
+/* Por qué no puede sacar más, en una frase */
+function porQue(c){
+  if(c.util<=0)return "Todavía no hay ganancia: lo vendido no ha cubierto lo que costaron los alfajores y los gastos.";
+  if(c.utilQueda<1)return "Ya retiraste toda tu ganancia.";
+  var x=[];if(c.gMerc>=1)x.push(money(c.gMerc)+" los usaste para comprar los alfajores que tienes por vender");if(c.gDebe>=1)x.push(money(c.gDebe)+" te los deben");
+  if(c.gSin>=1)x.push(money(c.gSin)+" no aparecen en la caja");
+  return x.length?"De tu ganancia, "+x.join(" y ")+".":"";
+}
+function cajaForm(tipo,m,de){
+  var c=plata(),ret=tipo!=="aporte",l=de?loteDe(de):null,sug=c.puede,pq=porQue(c);
+  if(l)sug=Math.min(sug,Math.max(0,Math.floor(ganDe(de).queda)));
   var f=[];
-  if(ret)f.push({id:"tipo",label:"¿Qué estás retirando?",type:"select",options:[{v:"utilidad",l:"Utilidades (ganancia)"},{v:"inversion",l:"Lo que puse de mi bolsillo"}],value:m?m.tipo:"utilidad"});
-  f.push({id:"amount",label:"Valor (COP)",type:"number",value:m?m.amount:(ret&&c.puede?c.puede:""),note:ret?"Utilidad que puedes retirar hoy: "+money(c.puede)+". Puedes escribir menos.":"Plata tuya que metes al negocio."});
-  f.push({id:"medio",label:ret?"¿De dónde la sacas?":"¿A dónde entra?",type:"select",options:MEDIOS.slice(0,2),value:m?m.medio:"efectivo"});
-  f.push({id:"note",label:"Quién o para qué (opcional)",value:m?m.note||"":(myName()==="Lucía"?"":myName())});
+  if(ret)f.push({id:"tipo",label:"¿Qué estás retirando?",type:"select",options:[{v:"utilidad",l:"Ganancia"},{v:"inversion",l:"Lo que puse de mi bolsillo"}],value:m?m.tipo:tipo});
+  f.push({id:"amount",label:"Valor (COP)",type:"number",value:m?m.amount:(ret&&sug&&tipo==="utilidad"?sug:""),note:ret?"Ganancia que puedes retirar hoy: "+money(c.puede)+". "+(c.puede?"Puedes escribir menos. ":"")+pq:"Plata tuya que metes al negocio."});
+  f.push({id:"medio",label:ret?"¿De dónde la sacas?":"¿A dónde entra?",type:"select",options:MEDIOS.slice(0,2).map(function(x){return {v:x.v,l:(ret?(x.v==="efectivo"?"Efectivo":"Cuenta (Nequi / Bre-B)")+": "+conSigno(x.v==="efectivo"?c.ef:c.cta):x.l)};}).concat(ret&&!m&&c.ef>0&&c.cta>0?[{v:"ambos",l:"De los dos: primero efectivo y el resto de la cuenta"}]:[]),value:m?m.medio:ret?(sug>c.ef&&sug>c.cta&&c.ef>0&&c.cta>0?"ambos":c.cta>c.ef?"transferencia":"efectivo"):"efectivo"});
+  f.push({id:"note",label:"Quién o para qué (opcional)",value:m?m.note||"":l?"Ganancia de "+l.nombre:(myName()==="Lucía"?"":myName())});
   f.push({id:"date",label:"Fecha",type:"date",value:m?m.date:todayISO()});
-  simpleForm(m?"Editar movimiento":ret?"Retirar plata":"Meter plata",f,{submitLabel:m?"Guardar":ret?"Registrar retiro":"Registrar",submit:function(v){
+  simpleForm(m?"Editar movimiento":l?"Retirar ganancia de "+l.nombre:ret?"Retirar plata":"Meter plata",f,{submitLabel:m?"Guardar":ret?"Registrar retiro":"Registrar",submit:function(v){
     if(!posInt(v.amount))return "Escribe un valor entero mayor a 0.";
     var t=ret?v.tipo:"aporte",otros=movCaja().filter(function(x){return !m||x.id!==m.id;}),prev=S.settings.caja;
     S.settings.caja=otros;var a=plata();S.settings.caja=prev;
     if(ret){
-      if(t==="utilidad"&&v.amount>a.puede)return "Hoy solo puedes retirar "+money(a.puede)+" de utilidad. Lo demás es la plata para volver a surtir"+(a.debe?" o te la deben":"")+".";
+      if(v.amount>a.tengo)return "La app dice que en la caja hay "+conSigno(a.tengo)+". Si en la mano tienes más, cierra esto y toca «Contar mi plata».";
+      if(t==="utilidad"&&v.amount>a.puede)return "Hoy puedes retirar hasta "+money(a.puede)+" de ganancia. "+porQue(a)+(a.bolsillo-a.recup>=1?" Si quieres sacar lo que pusiste de tu bolsillo, cámbialo arriba.":"");
       if(t==="inversion"&&v.amount>Math.max(0,a.bolsillo-a.recup))return "De tu bolsillo te falta recuperar "+money(Math.max(0,a.bolsillo-a.recup))+".";
-      if(v.amount>a.tengo)return "En la caja solo hay "+money(a.tengo)+".";
-      var hay=v.medio==="transferencia"?a.cta:a.ef;
-      if(!a.sinMedio&&!a.sinAb&&v.amount>hay)return "En "+(v.medio==="transferencia"?"la cuenta":"efectivo")+" solo hay "+conSigno(hay)+".";
+      if(!a.sinMedio&&!a.sinAb&&v.medio!=="ambos"){
+        var tr=v.medio==="transferencia",hay=tr?a.cta:a.ef;
+        if(v.amount>hay)return "En "+(tr?"la cuenta":"efectivo")+" hay "+conSigno(hay)+" y en "+(tr?"efectivo":"la cuenta")+" "+conSigno(tr?a.ef:a.cta)+"."+(m||Math.min(a.ef,a.cta)<=0?" Cambia de dónde la sacas.":" Escoge «De los dos» para completar.");
+      }
     }
-    S.settings.caja=otros.concat({id:m?m.id:uid(),tipo:t,amount:v.amount,medio:v.medio,note:v.note,date:v.date||todayISO(),at:m?m.at:Date.now()});
+    var base={tipo:t,note:v.note,date:v.date||todayISO(),at:m?m.at:Date.now()},og=m?m.origen:de,nv=[];
+    if(og&&t==="utilidad")base.origen=og;
+    if(v.medio==="ambos"){var e=Math.max(0,Math.min(v.amount,Math.floor(a.ef)));if(e)nv.push(["efectivo",e]);if(v.amount-e)nv.push(["transferencia",v.amount-e]);}else nv.push([v.medio,v.amount]);
+    S.settings.caja=otros.concat(nv.map(function(x,i){return Object.assign({id:m&&!i?m.id:uid(),amount:x[1],medio:x[0]},base);}));
     logEvent((t==="aporte"?"Aporte: ":"Retiro: ")+money(v.amount));saveLocal();
     banner(t==="aporte"?"Entraron "+money(v.amount)+" de tu bolsillo.":"Retiro de "+money(v.amount)+" registrado. Te quedan "+conSigno(plata().tengo)+".");return null;
   },extra:m?[el("button",{type:"button",class:"btn danger full",style:"margin-top:6px",text:"Eliminar movimiento",onclick:function(){S.settings.caja=movCaja().filter(function(x){return x.id!==m.id;});saveLocal();closeSheet();render();banner("Movimiento eliminado. La caja se ajustó.");}})]:[]});
+}
+function ganDe(id){
+  var g=stats(id||undefined).t.util,r=movCaja().reduce(function(a,m){return a+(id&&m.origen===id&&m.tipo==="utilidad"?Number(m.amount)||0:0);},0);
+  return {gano:g,sacado:r,queda:g-r};
+}
+/* El usuario cuenta la plata real; la app guarda solo la diferencia */
+function contarForm(){
+  var c=plata();
+  if(c.sinMedio){banner("Primero di de dónde salieron los gastos que están arriba.");return;}
+  if(c.sinAb){banner("Hay abonos sin decir cómo los pagaron. Corrígelos en Deudas.");return;}
+  var res;
+  function dif(e,t){return {e:Math.round(e-c.ef),t:Math.round(t-c.cta)};}
+  simpleForm("Contar mi plata",[
+    {id:"e",label:"¿Cuánto efectivo del negocio tienes en la mano?",type:"number",value:"",placeholder:"0",note:"La app dice "+conSigno(Math.round(c.ef))+"."},
+    {id:"t",label:"¿Cuánto hay del negocio en Nequi o Bre-B?",type:"number",value:"",placeholder:"0",note:"La app dice "+conSigno(Math.round(c.cta))+". No cuentes tu plata personal."}
+  ],{submitLabel:"Guardar lo que conté",onReady:function(refs){
+    res=el("div",{class:"modal-card",id:"ct_res",role:"status",text:"Escribe los dos valores y te digo si cuadra."});
+    refs.t.closest("form").insertBefore(res,refs.t.closest("form").querySelector(".err"));
+    function ver(){
+      if(refs.e.value===""||refs.t.value===""){res.textContent="Escribe los dos valores y te digo si cuadra.";return;}
+      var d=dif(Number(refs.e.value),Number(refs.t.value)),s=d.e+d.t;
+      res.textContent=!d.e&&!d.t?"✅ Cuadra perfecto.":!s?"✅ El total cuadra. Solo se pasan "+money(Math.abs(d.e))+" de "+(d.e<0?"efectivo a la cuenta.":"la cuenta a efectivo."):s>0?"Tienes "+money(s)+" más de lo que dice la app. ¿Falta anotar una venta o plata que pusiste? Si no lo encuentras, guárdalo como diferencia.":"Te faltan "+money(-s)+". ¿Falta anotar un gasto o un retiro? Si no lo encuentras, guárdalo como diferencia.";
+    }
+    refs.e.addEventListener("input",ver);refs.t.addEventListener("input",ver);
+  },submit:function(v){
+    if(!(v.e>=0)||!(v.t>=0))return "Escribe los dos valores. Si no hay nada, pon 0.";
+    c=plata();var d=dif(v.e,v.t);
+    if(!d.e&&!d.t){banner("Tu plata cuadra con la app.");return null;}
+    S.settings.ajustes=ajustesCaja().concat({id:uid(),ef:d.e,cta:d.t,date:todayISO(),at:Date.now()});
+    logEvent("Conteo de caja: "+conSigno(d.e+d.t));saveLocal();banner("Listo. La app quedó con "+money(v.e+v.t)+", igual a lo que contaste.");return null;
+  }});
 }
 function flujoDias(){
   var d={};
@@ -1891,53 +2006,78 @@ function flujoDias(){
   S.moves.forEach(function(raw){var m=normalizeMove(raw);if(m.kind==="produccion")return;var t=saleTotal(m);g(m.date,m.payMethod==="debe"?Math.min(t,m.paidAmt):m.payMethod==="mixto"?m.cashAmt+m.transferAmt:t,0);});
   S.expenses.forEach(function(e){if(e.medio!=="bolsillo")g(e.date,0,Number(e.amount)||0);});
   movCaja().forEach(function(m){if(m.tipo==="aporte")g(m.date,m.amount,0);else g(m.date,0,m.amount);});
+  ajustesCaja().forEach(function(x){var s=(Number(x.ef)||0)+(Number(x.cta)||0);g(x.date,Math.max(0,s),Math.max(0,-s));});
   var sal=0;
   return Object.keys(d).sort().map(function(k){sal+=d[k].e-d[k].s;d[k].saldo=sal;return d[k];}).filter(function(x){return x.e||x.s;}).reverse();
 }
 function viewPlata(){
-  var c=plata(),box=el("div");
+  var c=plata(),ps=camino(),au=auditoria(c,ps),box=el("div");
   box.appendChild(el("div",{class:"card",style:"background:var(--accent);border-color:var(--accent);color:var(--accent-ink)"},[
-    el("div",{style:"font-weight:700",text:"Tienes ahora"}),
-    el("div",{class:"num",id:"tengo",style:"font-family:var(--display);font-size:36px;font-weight:700;line-height:1.15",text:conSigno(c.tengo)}),
+    el("div",{style:"font-weight:700",text:"Plata del negocio ahora"}),
+    el("div",{class:"num",id:"tengo",style:"font-family:var(--display);font-size:38px;font-weight:700;line-height:1.15",text:conSigno(c.tengo)}),
     el("div",{style:"margin-top:4px",text:"Efectivo "+conSigno(c.ef)+" · Cuenta "+conSigno(c.cta)}),
-    (c.ef<0||c.cta<0)&&!c.sinMedio?el("div",{style:"margin-top:4px",text:(c.ef<0?"El efectivo":"La cuenta")+" quedó en negativo. Revisa si algún gasto salió de otro lado o de tu bolsillo."}):null,
-    c.sinMedio?el("div",{text:"Falta decir de dónde salieron "+money(c.sinMedio)+" en gastos"}):null
+    c.sinMedio?el("div",{text:"Falta decir de dónde salieron "+money(c.sinMedio)+" en gastos"}):null,
+    el("button",{type:"button",class:"btn full",style:"margin-top:12px;color:var(--accent)",text:"Contar mi plata",onclick:contarForm})
   ]));
-  c.faltaCompra.forEach(function(x){
-    box.appendChild(el("div",{class:"modal-card"},[el("div",{class:"warn",style:"font-weight:700",text:"No aparece la compra de "+x.nombre}),el("div",{class:"sub",text:"Llegaron "+x.n+" alfajores, unos "+money(x.valor)+". Si no la anotas, parece que tienes más plata de la real."}),
-      el("button",{type:"button",class:"btn soft sm",style:"margin-top:6px",text:"Anotar la compra",onclick:function(){
-        simpleForm("Compra de "+x.nombre,[{id:"a",label:"Cuánto pagaste en total (COP)",type:"number",value:x.valor||""},{id:"m",label:"¿De dónde salió la plata?",type:"select",options:MEDIOS,value:"bolsillo"},{id:"d",label:"Fecha",type:"date",value:(x.id?loteDe(x.id).desde:loteActual().desde)||todayISO()}],{submit:function(v){
-          if(!posInt(v.a))return "Escribe un valor entero mayor a 0.";
-          var e={id:uid(),concept:"Compra de "+x.nombre,category:CAT_COMPRA,amount:v.a,medio:v.m,date:v.d||todayISO(),at:Date.now()};if(x.id)e.lote=x.id;
-          S.expenses.push(e);saveLocal();return null;
-        }});
-      }})]));
-  });
-  S.expenses.filter(function(e){return !e.medio;}).sort(function(a,b){return b.amount-a.amount;}).slice(0,3).forEach(function(e){
-    box.appendChild(el("div",{class:"modal-card"},[el("div",{style:"font-weight:700",text:"¿De dónde salió la plata de «"+e.concept+"» ("+money(e.amount)+")?"}),
-      el("div",{class:"actions",style:"margin-top:6px"},MEDIOS.map(function(m){return el("button",{type:"button",class:"btn soft sm",text:m.v==="bolsillo"?"Mi bolsillo":m.v==="efectivo"?"Efectivo":"Cuenta",onclick:function(){vivo(S.expenses,e).medio=m.v;saveLocal();render();}});}))]));
-  });
-  var a=el("div",{class:"card"},[el("h2",{text:"Lo que ganaste"})]);
-  a.appendChild(fila("Utilidad de todos los inventarios",conSigno(c.util)));
-  a.appendChild(fila("Ya retiraste",menos(c.retUtil)));
-  if(c.debe)a.appendChild(fila("Te lo deben todavía",menos(c.debe)));
-  a.appendChild(fila("Puedes retirar hoy",money(c.puede),{b:1,top:1,c:"good"}));
-  var resto=Math.max(0,c.tengo-c.puede),cu=(S.products.find(function(p){return !p.oculto;})||{}).cost||3284;
-  a.appendChild(el("div",{class:"sub",text:"Si lo retiras, te quedan "+money(resto)+" para surtir: alcanzan para unos "+NUM.format(Math.floor(resto/cu))+" alfajores."}));
-  a.appendChild(el("div",{class:"actions"},[el("button",{type:"button",class:"btn primary",text:"Retirar plata",onclick:function(){cajaForm("utilidad");}}),el("button",{type:"button",class:"btn",text:"Meter plata",onclick:function(){cajaForm("aporte");}})]));
-  box.appendChild(a);
-  var b=el("div",{class:"card"},[el("h2",{text:"Lo que invertiste"})]);
-  b.appendChild(fila("Pusiste de tu bolsillo",money(c.bolsillo)));
-  b.appendChild(fila("Ya recuperaste",menos(c.recup)));
-  b.appendChild(fila("Te falta recuperar",money(c.pendiente),{b:1,top:1}));
-  b.appendChild(el("div",{class:"sub",text:"Tienes "+NUM.format(Math.max(0,c.inv_n))+" alfajores sin vender, que te costaron "+money(c.inv)+"."}));
-  box.appendChild(b);
-  var g=el("div",{class:"card"},[el("h2",{text:"Por inventario"}),el("table",{class:"tbl"},[el("thead",null,[el("tr",null,[el("th",{text:""}),el("th",{text:"Vendiste"}),el("th",{text:"Utilidad"})])]),el("tbody",null,c.lotes.map(function(l){return el("tr",null,[el("td",{text:l.nombre+(l.id?"":" (actual)")}),el("td",{class:"num",text:money(l.t.rev)}),el("td",{class:"num "+(l.t.util<0?"bad":"good"),text:conSigno(l.t.util)})]);}).concat([el("tr",{class:"total"},[el("td",{text:"Total"}),el("td",{class:"num",text:money(c.rev)}),el("td",{class:"num",text:conSigno(c.util)})])]))])]);
-  box.appendChild(g);
-  var mv=movCaja().slice().sort(byDateDesc);
-  if(mv.length)box.appendChild(el("div",{class:"card"},[el("h2",{text:"Retiros y aportes"})].concat(mv.map(function(m){
-    return el("button",{type:"button",class:"item",style:"display:flex;justify-content:space-between;gap:10px;width:100%;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer",onclick:function(){cajaForm(m.tipo,m);}},[el("span",null,[el("div",{text:m.tipo==="aporte"?"Metiste plata":m.tipo==="inversion"?"Recuperaste inversión":"Retiraste utilidad"}),el("div",{class:"sub",text:fmtDate(m.date)+" · "+(m.medio==="transferencia"?"Cuenta":"Efectivo")+(m.note?" · "+m.note:"")})]),el("b",{class:"num",text:(m.tipo==="aporte"?"+":"-")+money(m.amount)})]);
+  if(au.length)box.appendChild(el("div",{class:"card",id:"audit",style:"border-color:var(--caramel)"},[el("h2",{text:au.length===1?"Hay 1 cosa por aclarar":"Hay "+au.length+" cosas por aclarar"}),el("div",{class:"sub",text:"Al aclararlo, las cuentas se ajustan solas."})].concat(au.map(function(x){
+    return el("div",{style:"border-top:1px solid var(--line);margin-top:12px;padding-top:12px"},[el("div",{style:"font-weight:700",text:x.t}),x.d?el("div",{class:"sub",text:x.d}):null,el("div",{class:"actions",style:"margin-top:8px"},x.bs.map(function(b){return el("button",{type:"button",class:"btn soft sm",text:b.b,onclick:b.f});}))]);
   }))));
+  else box.appendChild(el("div",{class:"card good",id:"audit",style:"font-weight:700;background:var(--good-soft);border-color:var(--good-soft);padding:10px 14px",text:"✓ Las cuentas cuadran"}));
+
+  /* Ganancia: cuánto es y dónde está */
+  var a=el("div",{class:"card",id:"ganancia"},[el("h2",{text:"Tu ganancia (utilidad)"})]);
+  if(c.util<1)a.appendChild(el("div",{text:porQue(c)}));
+  else{
+    a.appendChild(el("div",{class:"num",style:"font-family:var(--display);font-size:30px;font-weight:700;line-height:1.15",text:money(c.util)}));
+    a.appendChild(el("div",{class:"sub",style:"margin-bottom:12px",text:"Lo que has ganado en total. Hoy está así:"}));
+    var seg=[["Puedes retirar hoy",c.puede,"var(--good)"],["Está en alfajores por vender",c.gMerc,"var(--caramel)"],["Te la deben",c.gDebe,"var(--warn)"],["Ya la retiraste",Math.min(c.retUtil,c.util),"var(--muted)"],["No aparece en la caja",c.gSin,"var(--bad)"]];
+    a.appendChild(el("div",{"aria-hidden":"true",style:"display:flex;gap:2px;height:16px;border-radius:99px;overflow:hidden;margin-bottom:8px"},seg.filter(function(s){return s[1]>=1;}).map(function(s){return el("i",{style:"flex:"+Math.round(s[1])+" 1 0;min-width:5px;background:"+s[2]});})));
+    seg.forEach(function(s,i){if(i&&s[1]<1)return;a.appendChild(el("div",{class:"row",style:"padding:6px 0"},[el("span",{style:"display:flex;align-items:center;gap:8px;"+(i?"":"font-weight:700")},[el("i",{"aria-hidden":"true",style:"width:12px;height:12px;border-radius:4px;flex:none;background:"+s[2]}),el("span",{text:s[0]})]),el(i?"span":"b",{class:"num"+(i?"":" good"),style:"white-space:nowrap",text:money(s[1])})]));});
+    if(c.gMerc>=1)a.appendChild(el("div",{class:"sub",style:"margin-top:4px",text:"La ganancia que usaste para comprar más alfajores vuelve a la caja a medida que los vendes."}));
+  }
+  a.appendChild(el("div",{class:"actions",style:"margin-top:10px"},[el("button",{type:"button",class:"btn primary",text:"Retirar plata",onclick:function(){cajaForm("utilidad");}}),el("button",{type:"button",class:"btn",text:"Meter plata",onclick:function(){cajaForm("aporte");}})]));
+  box.appendChild(a);
+
+  /* El camino de la plata, inventario por inventario */
+  box.appendChild(el("h2",{style:"font-size:19px;margin:18px 2px 2px",text:"El camino de tu plata"}));
+  box.appendChild(el("div",{class:"sub",style:"margin:0 2px 10px",text:"Lo que entró y salió de la caja en cada inventario."}));
+  function li(k,v,s){var n=s==="n";return el("div",{class:"row",style:"padding:7px 0;border-top:1px solid var(--line)"},[el("span",{class:n?"sub":"",text:k}),el(n?"span":"b",{class:"num "+(s==="+"?"good":s==="-"?"bad":n?"sub":""),style:"white-space:nowrap",text:(s==="+"?"+ ":s==="-"?"− ":"")+(s==="n"||s==="="?conSigno(v):money(v))})]);}
+  ps.forEach(function(p,i){
+    var act=!p.id,t=p.t,k=el("div",{class:"card camino"},[el("div",{class:"row",style:"margin-bottom:8px"},[el("h2",{style:"margin:0",text:p.l.nombre}),el("span",{class:"pill "+(act?"ok":"pink"),text:act?"Vendiendo":"Cerrado"})])]);
+    if(i)k.appendChild(li("Había en la caja",p.antes,"="));
+    if(p.ap)k.appendChild(li("Pusiste de tu bolsillo",p.ap,"+"));
+    p.compras.forEach(function(e,j){var q=p.compras.length>1?e.concept:"Compraste "+NUM.format(p.n)+" alfajores";k.appendChild(e.medio==="bolsillo"?li(q+" con plata de tu bolsillo",Number(e.amount)||0,"n"):li(q,Number(e.amount)||0,"-"));});
+    k.appendChild(li("Te pagaron "+(act?"hasta hoy":"los clientes"),p.cobro,"+"));
+    if(p.otros)k.appendChild(li("Otros gastos",p.otros,"-"));
+    if(p.otrosB)k.appendChild(li("Gastos que pagaste de tu bolsillo",p.otrosB,"n"));
+    if(p.rec)k.appendChild(li("Recuperaste lo que pusiste",p.rec,"-"));
+    if(p.ret)k.appendChild(li("Retiraste ganancia",p.ret,"-"));
+    if(p.aj)k.appendChild(li("Diferencia al contar",Math.abs(p.aj),p.aj>0?"+":"-"));
+    k.appendChild(fila(act?"Plata del negocio ahora":"Quedó en la caja",conSigno(p.queda),{b:1,top:1}));
+    var g=ganDe(p.id),kids=[el("div",{class:"row"},[el("b",{text:act?"Ganancia hasta hoy":"Ganancia"}),el("b",{class:"num",style:"font-size:18px",text:conSigno(t.util)})]),
+      el("div",{class:"sub",text:"Vendiste "+NUM.format(t.sold)+" por "+money(t.rev)+" y te costaron "+money(t.cogs)+(t.otros?", con "+money(t.otros)+" en otros gastos":"")+(t.perdida?". Faltaron alfajores por "+money(t.perdida):"")+"."+(t.debt?" Te deben "+money(t.debt)+".":"")+(g.sacado?" Ya retiraste "+money(g.sacado)+".":"")})];
+    if(act&&t.avail>0)kids.push(el("div",{class:"sub",text:"Te quedan "+NUM.format(t.avail)+" por vender, que costaron "+money(t.invValue)+"."}));
+    var bs=[];
+    if(!act&&g.queda>=1)bs.push(el("button",{type:"button",class:"btn good sm",text:"Retirar esta ganancia",onclick:function(){cajaForm("utilidad",null,p.id);}}));
+    if(!act)bs.push(el("button",{type:"button",class:"btn sm",text:"Ver detalle",onclick:function(){detalleLote(p.id);}}));
+    if(bs.length)kids.push(el("div",{class:"actions",style:"margin-top:8px"},bs));
+    k.appendChild(el("div",{class:"modal-card",style:"margin:10px 0 0"},kids));
+    box.appendChild(k);
+    if(!act)box.appendChild(el("div",{"aria-hidden":"true",style:"text-align:center;color:var(--muted);margin:-6px 0 6px;font-size:20px;line-height:1",text:"↓"}));
+  });
+
+  if(c.bolsillo){
+    box.appendChild(el("div",{class:"card"},[el("h2",{text:"Lo que pusiste de tu bolsillo"}),fila("Pusiste en total",money(c.bolsillo)),fila("Ya recuperaste",menos(c.recup)),fila("Te falta recuperar",money(c.pendiente),{b:1,top:1}),
+      c.pendiente>=1?el("button",{type:"button",class:"btn soft sm",style:"margin-top:8px",text:"Recuperar lo que puse",onclick:function(){cajaForm("inversion");}}):null]));
+  }
+  var mv=movCaja().concat(ajustesCaja().map(function(x){return {aj:x,date:x.date,at:x.at};})).sort(byDateDesc);
+  if(mv.length)box.appendChild(el("details",{class:"acc"},[el("summary",null,[el("span",{text:"Retiros, aportes y conteos"}),el("span",{class:"sub",text:String(mv.length)})]),el("div",{class:"acc-body"},mv.map(function(m){
+    var x=m.aj,s=x?(Number(x.ef)||0)+(Number(x.cta)||0):0;
+    return el("button",{type:"button",class:"item",style:"display:flex;justify-content:space-between;gap:10px;width:100%;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer",onclick:function(){
+      if(!x)return cajaForm(m.tipo,m);
+      simpleForm("Conteo del "+fmtDate(x.date),[],{submitLabel:"Eliminar este conteo",submit:function(){S.settings.ajustes=ajustesCaja().filter(function(y){return y.id!==x.id;});saveLocal();banner("Conteo eliminado. La caja volvió a como estaba.");return null;}});
+    }},[el("span",null,[el("div",{text:x?"Contaste tu plata":m.tipo==="aporte"?"Metiste plata":m.tipo==="inversion"?"Recuperaste inversión":"Retiraste ganancia"}),el("div",{class:"sub",text:fmtDate(m.date)+" · "+(x?"Efectivo "+conSigno(x.ef)+", cuenta "+conSigno(x.cta):(m.medio==="transferencia"?"Cuenta":"Efectivo")+(m.note?" · "+m.note:""))})]),el("b",{class:"num",text:x?(s>0?"+":s<0?"-":"")+money(Math.abs(s)):(m.tipo==="aporte"?"+":"-")+money(m.amount)})]);
+  }))]));
   var fd=flujoDias();
   if(fd.length)box.appendChild(el("details",{class:"acc"},[el("summary",null,[el("span",{text:"Flujo de caja por día"}),el("span",{class:"sub",text:fd.length+(fd.length===1?" día":" días")})]),el("div",{class:"acc-body"},[el("table",{class:"tbl",style:"margin-top:10px"},[el("thead",null,[el("tr",null,["Día","Entró","Salió","Quedó"].map(function(x){return el("th",{text:x});}))]),el("tbody",null,fd.slice(0,60).map(function(x){return el("tr",null,[el("td",{text:fmtDate(x.f)||"Sin fecha"}),el("td",{class:"num good",text:x.e?money(x.e):"-"}),el("td",{class:"num bad",text:x.s?money(x.s):"-"}),el("td",{class:"num",text:conSigno(x.saldo)})]);}))])])]));
   return box;
@@ -3256,7 +3396,7 @@ function expenseForm(id){
 }
 
 /* ---------- Contraseña local y borrados ---------- */
-function emptyBusinessData(){S.moves=[];S.expenses=[];S.reserves=[];S.clients=[];if(S.settings){S.settings.lotes=[];S.settings.loteActual=null;S.settings.caja=[];}}
+function emptyBusinessData(){S.moves=[];S.expenses=[];S.reserves=[];S.clients=[];if(S.settings){S.settings.lotes=[];S.settings.loteActual=null;S.settings.caja=[];S.settings.ajustes=[];}}
 /* Hoja de confirmación: pide contraseña (si existe) y/o escribir BORRAR antes de ejecutar */
 function destructiveSheet(cfg){
   var wrap=el("div"),err=el("div",{class:"err",role:"alert"});
